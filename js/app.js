@@ -6,7 +6,7 @@
  */
 (function (win) {
   var CACHE_DATA = { anggota: [], pernikahan: [] };
-  var HST = { panelCollapsed: false, koreksiTab: 'Pending', adminTab: 'anggota' };
+  var HST = { panelCollapsed: false, koreksiTab: 'Pending', adminTab: 'anggota', setTab: 'identitas' };
 
   function formatPeran(role) {
     if (role === 'Super_Admin') return 'Super Admin';
@@ -648,30 +648,20 @@
   });
 
   // ============================================
-  // HALAMAN 5: KELOLA DATA (TAB ANGGOTA & TAB PERNIKAHAN)
+  // HALAMAN 5: KELOLA DATA (ANGGOTA & PERNIKAHAN SAJA)
   // ============================================
   Router.daftar('admin', {
     muat: function () { return [['tree.getData', {}]]; },
     render: function (ctx) {
-      var me = Sesi.me || {};
-      var isSA = me.role === 'Super_Admin';
-      var tab = HST.adminTab || 'anggota';
-      if (!isSA && tab === 'adminlog') tab = 'anggota';
-
-      var reqs = [Q('tree.getData', {})];
-      if (isSA && tab === 'adminlog') {
-        reqs.push(Q('admin.list', {}));
-        reqs.push(Q('admin.logs', {}));
-      }
-
-      return Promise.all(reqs).then(function (allRes) {
-        var data = allRes[0];
+      return Q('tree.getData', {}).then(function (data) {
         if (ctx.basi() || !data) return;
         CACHE_DATA = data;
         terapkanBranding(data.settings);
+        var me = Sesi.me || {};
+        var isSA = me.role === 'Super_Admin';
+        var tab = HST.adminTab === 'pernikahan' ? 'pernikahan' : 'anggota';
         var anggota = data.anggota || [];
         var pernikahan = data.pernikahan || [];
-        var settings = data.settings || { SITE_NAME: 'SilsilahKu', SITE_TAGLINE: 'Arsip Silsilah Keluarga', SITE_LOGO_ID: '', SITE_LOGO_URL: '' };
 
         var mapA = {};
         anggota.forEach(function (a) { mapA[a.ID_Anggota] = a; });
@@ -696,7 +686,7 @@
                   '</div></td></tr>';
               }).join('') +
             '</tbody></table></div>';
-        } else if (tab === 'pernikahan') {
+        } else {
           tabelHtml = !pernikahan.length
             ? '<div class="empty-state"><p style="margin:0;color:#5F685D;">Belum ada data pernikahan tercatat.</p></div>'
             : '<div class="tbl-wrap"><table class="data-table responsive-table" id="adminTableNikah">' +
@@ -718,11 +708,119 @@
                 '</tr>';
               }).join('') +
             '</tbody></table></div>';
-        } else if (tab === 'adminlog' && isSA) {
+        }
+
+        ctx.el.innerHTML =
+          '<div class="page-header">' +
+            '<div><h2>Kelola Data Silsilah</h2>' +
+            '<p>Akses: <strong>' + escapeHtml(formatPeran(me.role)) + '</strong>' + (me.cabang !== 'ALL' ? ' (Cabang: ' + escapeHtml(me.cabang) + ')' : '') + '</p></div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+              '<button type="button" id="btnTambahAnggota" class="btn btn-primary">+ Tambah Anggota</button>' +
+              '<button type="button" id="btnTambahNikah" class="btn btn-outline-primary">+ Tautkan Pernikahan</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="page-card">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">' +
+              '<div class="tabs-bar" style="border-bottom:none;padding-bottom:0;margin-bottom:0;">' +
+                '<button type="button" class="tab-btn' + (tab === 'anggota' ? ' active' : '') + '" data-adm-tab="anggota">Data Anggota <span class="tab-count">' + anggota.length + '</span></button>' +
+                '<button type="button" class="tab-btn' + (tab === 'pernikahan' ? ' active' : '') + '" data-adm-tab="pernikahan">Data Pernikahan <span class="tab-count">' + pernikahan.length + '</span></button>' +
+              '</div>' +
+              '<input type="search" id="adminTableSearch" placeholder="Cari di tabel ini..." style="min-height:40px;padding:6px 12px;border-radius:8px;border:1px solid #E6E0D3;min-width:220px;font-size:14.5px;">' +
+            '</div>' +
+            tabelHtml +
+          '</div>';
+      });
+    },
+    afterRender: function (el) {
+      document.getElementById('btnTambahAnggota').onclick = function () { bukaFormAnggota(null); };
+      document.getElementById('btnTambahNikah').onclick = function () { bukaFormPernikahan(); };
+
+      var searchTbl = document.getElementById('adminTableSearch');
+      if (searchTbl) {
+        searchTbl.oninput = function () {
+          var q = searchTbl.value.toLowerCase().trim();
+          el.querySelectorAll('tbody tr').forEach(function (tr) {
+            var txt = tr.getAttribute('data-search') || '';
+            tr.style.display = (!q || txt.indexOf(q) !== -1) ? '' : 'none';
+          });
+        };
+      }
+
+      el.onclick = function (e) {
+        var tabBtn = e.target.closest('[data-adm-tab]');
+        if (tabBtn) {
+          HST.adminTab = tabBtn.getAttribute('data-adm-tab');
+          Router.renderAktif(true);
+          return;
+        }
+        var viewBtn = e.target.closest('[data-view-agt]');
+        if (viewBtn) {
+          bukaDetailAnggota(viewBtn.getAttribute('data-view-agt'));
+          return;
+        }
+        var editBtn = e.target.closest('[data-edit-agt]');
+        if (editBtn) {
+          var id = editBtn.getAttribute('data-edit-agt');
+          var agt = (CACHE_DATA.anggota || []).find(function (x) { return x.ID_Anggota === id; });
+          if (agt) bukaFormAnggota(agt);
+          return;
+        }
+        var editNikahBtn = e.target.closest('[data-edit-nikah]');
+        if (editNikahBtn) {
+          var idNE = editNikahBtn.getAttribute('data-edit-nikah');
+          var nkh = (CACHE_DATA.pernikahan || []).find(function (x) { return x.ID_Nikah === idNE; });
+          if (nkh) bukaFormPernikahan(nkh);
+          return;
+        }
+        var delNikahBtn = e.target.closest('[data-del-nikah]');
+        if (delNikahBtn) {
+          var idN = delNikahBtn.getAttribute('data-del-nikah');
+          if (!win.confirm('Hapus data pernikahan ' + idN + '?')) return;
+          delNikahBtn.disabled = true;
+          T('marriage.delete', { id: idN }, { sesudah: [['tree.getData', {}]] })
+            .then(function (r) {
+              toast(r.message, 'ok');
+              Router.muatUlang();
+            })
+            .catch(function (err) {
+              delNikahBtn.disabled = false;
+              toast(err.message, 'err');
+            });
+        }
+      };
+    }
+  });
+
+  // ============================================
+  // HALAMAN 6: PENGATURAN (IDENTITAS, GANTI PIN, ADMIN & LOG)
+  // ============================================
+  Router.daftar('pengaturan', {
+    muat: function () { return [['tree.getData', {}]]; },
+    render: function (ctx) {
+      var me = Sesi.me || {};
+      var isSA = me.role === 'Super_Admin';
+      var tab = HST.setTab || 'identitas';
+      if (!isSA && tab === 'adminlog') tab = 'identitas';
+
+      var reqs = [Q('tree.getData', {})];
+      if (isSA && tab === 'adminlog') {
+        reqs.push(Q('admin.list', {}));
+        reqs.push(Q('admin.logs', {}));
+      }
+
+      return Promise.all(reqs).then(function (allRes) {
+        var data = allRes[0];
+        if (ctx.basi() || !data) return;
+        CACHE_DATA = data;
+        terapkanBranding(data.settings);
+        var settings = data.settings || { SITE_NAME: 'SilsilahKu', SITE_TAGLINE: 'Arsip Silsilah Keluarga', SITE_LOGO_ID: '', SITE_LOGO_URL: '' };
+
+        var bodyHtml = '';
+        if (tab === 'adminlog' && isSA) {
           var admins = allRes[1] || [];
           var logs = allRes[2] || [];
           CACHE_DATA.admins = admins;
-          tabelHtml =
+          bodyHtml =
             '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">' +
               '<h3 style="margin:0;font-size:18px;color:#26402B;">Daftar Admin Cabang &amp; Pengelola</h3>' +
               '<button type="button" id="btnTambahAdmin" class="btn btn-primary btn-sm">+ Tambah Admin</button>' +
@@ -747,7 +845,7 @@
                   '<td data-label="Ringkasan">' + escapeHtml(l.Ringkasan) + '</td></tr>';
               }).join('') + '</tbody></table></div>');
         } else {
-          tabelHtml =
+          bodyHtml =
             '<div class="grid-2">' +
               (isSA ?
                 '<form id="formPengaturanWeb" style="background:#F7F5F0;padding:18px;border-radius:12px;border:1px solid #E6E0D3;">' +
@@ -771,42 +869,19 @@
 
         ctx.el.innerHTML =
           '<div class="page-header">' +
-            '<div><h2>Kelola Data Silsilah</h2>' +
-            '<p>Akses: <strong>' + escapeHtml(formatPeran(me.role)) + '</strong>' + (me.cabang !== 'ALL' ? ' (Cabang: ' + escapeHtml(me.cabang) + ')' : '') + '</p></div>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-              '<button type="button" id="btnTambahAnggota" class="btn btn-primary">+ Tambah Anggota</button>' +
-              '<button type="button" id="btnTambahNikah" class="btn btn-outline-primary">+ Tautkan Pernikahan</button>' +
-            '</div>' +
+            '<div><h2>Pengaturan Website &amp; Keamanan</h2>' +
+            '<p>Kelola identitas website, PIN admin, dan hak akses pengelola</p></div>' +
           '</div>' +
           '<div class="page-card">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">' +
-              '<div class="tabs-bar" style="border-bottom:none;padding-bottom:0;margin-bottom:0;">' +
-                '<button type="button" class="tab-btn' + (tab === 'anggota' ? ' active' : '') + '" data-adm-tab="anggota">Data Anggota <span class="tab-count">' + anggota.length + '</span></button>' +
-                '<button type="button" class="tab-btn' + (tab === 'pernikahan' ? ' active' : '') + '" data-adm-tab="pernikahan">Data Pernikahan <span class="tab-count">' + pernikahan.length + '</span></button>' +
-                (isSA ? '<button type="button" class="tab-btn' + (tab === 'adminlog' ? ' active' : '') + '" data-adm-tab="adminlog">Admin &amp; Log</button>' : '') +
-                '<button type="button" class="tab-btn' + (tab === 'pengaturan' ? ' active' : '') + '" data-adm-tab="pengaturan">Pengaturan</button>' +
-              '</div>' +
-              ((tab === 'anggota' || tab === 'pernikahan') ? '<input type="search" id="adminTableSearch" placeholder="Cari di tabel ini..." style="min-height:40px;padding:6px 12px;border-radius:8px;border:1px solid #E6E0D3;min-width:220px;font-size:14.5px;">' : '') +
+            '<div class="tabs-bar">' +
+              '<button type="button" class="tab-btn' + (tab === 'identitas' ? ' active' : '') + '" data-set-tab="identitas">Identitas &amp; PIN</button>' +
+              (isSA ? '<button type="button" class="tab-btn' + (tab === 'adminlog' ? ' active' : '') + '" data-set-tab="adminlog">Admin &amp; Log</button>' : '') +
             '</div>' +
-            tabelHtml +
+            bodyHtml +
           '</div>';
       });
     },
     afterRender: function (el) {
-      document.getElementById('btnTambahAnggota').onclick = function () { bukaFormAnggota(null); };
-      document.getElementById('btnTambahNikah').onclick = function () { bukaFormPernikahan(); };
-
-      var searchTbl = document.getElementById('adminTableSearch');
-      if (searchTbl) {
-        searchTbl.oninput = function () {
-          var q = searchTbl.value.toLowerCase().trim();
-          el.querySelectorAll('tbody tr').forEach(function (tr) {
-            var txt = tr.getAttribute('data-search') || '';
-            tr.style.display = (!q || txt.indexOf(q) !== -1) ? '' : 'none';
-          });
-        };
-      }
-
       var formWeb = document.getElementById('formPengaturanWeb');
       if (formWeb) {
         var curSet = CACHE_DATA.settings || {};
@@ -879,29 +954,10 @@
       if (btnAddAdm) btnAddAdm.onclick = function () { bukaFormAdmin(null); };
 
       el.onclick = function (e) {
-        var tabBtn = e.target.closest('[data-adm-tab]');
+        var tabBtn = e.target.closest('[data-set-tab]');
         if (tabBtn) {
-          HST.adminTab = tabBtn.getAttribute('data-adm-tab');
+          HST.setTab = tabBtn.getAttribute('data-set-tab');
           Router.renderAktif(true);
-          return;
-        }
-        var viewBtn = e.target.closest('[data-view-agt]');
-        if (viewBtn) {
-          bukaDetailAnggota(viewBtn.getAttribute('data-view-agt'));
-          return;
-        }
-        var editBtn = e.target.closest('[data-edit-agt]');
-        if (editBtn) {
-          var id = editBtn.getAttribute('data-edit-agt');
-          var agt = (CACHE_DATA.anggota || []).find(function (x) { return x.ID_Anggota === id; });
-          if (agt) bukaFormAnggota(agt);
-          return;
-        }
-        var editNikahBtn = e.target.closest('[data-edit-nikah]');
-        if (editNikahBtn) {
-          var idNE = editNikahBtn.getAttribute('data-edit-nikah');
-          var nkh = (CACHE_DATA.pernikahan || []).find(function (x) { return x.ID_Nikah === idNE; });
-          if (nkh) bukaFormPernikahan(nkh);
           return;
         }
         var editAdmBtn = e.target.closest('[data-edit-adm]');
@@ -909,22 +965,6 @@
           var idAdm = editAdmBtn.getAttribute('data-edit-adm');
           var adm = (CACHE_DATA.admins || []).find(function (x) { return x.ID_Admin === idAdm; });
           if (adm) bukaFormAdmin(adm);
-          return;
-        }
-        var delNikahBtn = e.target.closest('[data-del-nikah]');
-        if (delNikahBtn) {
-          var idN = delNikahBtn.getAttribute('data-del-nikah');
-          if (!win.confirm('Hapus data pernikahan ' + idN + '?')) return;
-          delNikahBtn.disabled = true;
-          T('marriage.delete', { id: idN }, { sesudah: [['tree.getData', {}]] })
-            .then(function (r) {
-              toast(r.message, 'ok');
-              Router.muatUlang();
-            })
-            .catch(function (err) {
-              delNikahBtn.disabled = false;
-              toast(err.message, 'err');
-            });
         }
       };
     }
