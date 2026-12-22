@@ -145,14 +145,15 @@
     },
     _kirim: function (req, o, coba) {
       var self = this;
-      if (!CFG.GAS_API_URL || CFG.GAS_API_URL.indexOf('GANTI_DENGAN_ID') !== -1) {
+      var cfg = win.CONFIG || CFG || {};
+      if (!cfg.GAS_API_URL || cfg.GAS_API_URL.indexOf('GANTI_DENGAN_ID') !== -1) {
         return Promise.reject(new ApiError('CONFIG', 'URL Backend GAS belum diisi di js/config.js.'));
       }
       var ctrl = win.AbortController ? new AbortController() : null;
       var batas = setTimeout(function () { if (ctrl) ctrl.abort(); }, o.batasMs || 45000);
       var bolehUlang = !!BACA[req.action] || req.action === 'batch';
 
-      return fetch(CFG.GAS_API_URL, {
+      return fetch(cfg.GAS_API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // WAJIB text/plain agar bebas CORS preflight
         body: JSON.stringify(req),
@@ -185,12 +186,13 @@
     },
     hangatkan: function (lingkup) {
       try {
-        if (!CFG.GAS_API_URL || CFG.GAS_API_URL.indexOf('GANTI_DENGAN_ID') !== -1) return;
+        var cfg = win.CONFIG || CFG || {};
+        if (!cfg.GAS_API_URL || cfg.GAS_API_URL.indexOf('GANTI_DENGAN_ID') !== -1) return;
         var k = 'warm_' + lingkup;
         var t = Number(sessionStorage.getItem(k) || 0);
         if (Date.now() - t < 240000) return;
         sessionStorage.setItem(k, String(Date.now()));
-        fetch(CFG.GAS_API_URL + '?w=' + encodeURIComponent(lingkup), { mode: 'no-cors' }).catch(function () { });
+        fetch(cfg.GAS_API_URL + '?w=' + encodeURIComponent(lingkup), { mode: 'no-cors' }).catch(function () { });
       } catch (e) { }
     }
   };
