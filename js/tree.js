@@ -116,7 +116,9 @@
         if (spouses.length) {
           var sp = spouses[0];
           var thnNikah = sp.nikah.Tanggal_Nikah ? String(sp.nikah.Tanggal_Nikah).slice(0, 4) : '';
-          html += '<div class="marriage-badge"><span>💍</span>' + (thnNikah ? '<span>' + escapeHtml(thnNikah) + '</span>' : '') + '</div>';
+          html += '<div class="marriage-badge" title="Ikatan Pernikahan">' +
+            '<svg class="svg-ico" viewBox="0 0 28 16" width="24" height="14" fill="none" stroke="#C89B4B" stroke-width="1.8"><circle cx="10" cy="8" r="5.5"/><circle cx="18" cy="8" r="5.5"/></svg>' +
+            (thnNikah ? '<span>' + escapeHtml(thnNikah) + '</span>' : '') + '</div>';
           html += cardHtml(sp.person, sp.person.Jenis_Kelamin === 'P' ? 'Istri' : 'Suami', true);
         }
         html += '</div>';

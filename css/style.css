@@ -43,6 +43,12 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
+.svg-ico { display: inline-block; vertical-align: middle; flex-shrink: 0; }
+
+h1, h2, h3, .brand-text strong, .gate-card h1, .kinship-terms {
+  font-family: 'Lora', Georgia, serif;
+}
+
 .hidden { display: none !important; }
 
 /* Progress Bar Atas */
@@ -247,10 +253,16 @@ html, body {
   border: 1.5px solid var(--border); font-family: inherit; font-size: 15px; background: var(--white);
 }
 
-/* Kanvas Pohon Interaktif */
+/* Kanvas Pohon Interaktif + Watermark Halus */
 .tree-viewport {
   position: relative; min-height: 520px; height: 62vh; overflow: hidden;
-  background: radial-gradient(circle at center, rgba(221, 169, 75, 0.08), transparent 65%), var(--parchment);
+  background-color: var(--parchment);
+  background-image:
+    radial-gradient(circle at center, rgba(221, 169, 75, 0.09), transparent 65%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240' fill='none'%3E%3Cpath d='M120 210V110M120 155c-28-14-48-34-46-66M120 135c28-14 48-34 46-66M120 115c0-25 0-42 0-58' stroke='%234A5D3F' stroke-opacity='0.06' stroke-width='8' stroke-linecap='round'/%3E%3Ccircle cx='74' cy='80' r='26' fill='%23657958' fill-opacity='0.05'/%3E%3Ccircle cx='166' cy='76' r='26' fill='%23657958' fill-opacity='0.05'/%3E%3Ccircle cx='120' cy='50' r='32' fill='%23DDA94B' fill-opacity='0.05'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover, 380px 380px;
   cursor: grab; user-select: none;
 }
 .tree-viewport:active { cursor: grabbing; }
@@ -264,9 +276,23 @@ html, body {
   gap: 10px; flex-wrap: wrap;
 }
 
-/* Node Kartu Keluarga di Pohon */
-.tree-ul { display: flex; justify-content: center; gap: 28px; padding: 28px 0 0; margin: 0; list-style: none; position: relative; }
-.tree-li { display: flex; flex-direction: column; align-items: center; position: relative; }
+/* Node Kartu & Garis Cabang Pohon */
+.tree-ul { display: flex; justify-content: center; gap: 24px; padding: 22px 0 0; margin: 0; list-style: none; position: relative; }
+.tree-li { display: flex; flex-direction: column; align-items: center; position: relative; padding-top: 20px; }
+.tree-ul > .tree-li::before,
+.tree-ul > .tree-li::after {
+  content: ''; position: absolute; top: 0; width: 50%; height: 20px;
+  border-top: 2px solid #7A8B6E;
+}
+.tree-ul > .tree-li::before { right: 50%; }
+.tree-ul > .tree-li::after { left: 50%; border-left: 2px solid #7A8B6E; }
+.tree-ul > .tree-li:only-child::before,
+.tree-ul > .tree-li:only-child::after { display: none; }
+.tree-ul > .tree-li:only-child { padding-top: 0; }
+.tree-ul > .tree-li:first-child::before { border-top: none; }
+.tree-ul > .tree-li:last-child::after { border-top: none; }
+.tree-ul > .tree-li:last-child::before { border-right: 2px solid #7A8B6E; }
+.tree-ul > .tree-li:first-child::after { border-left: 2px solid #7A8B6E; }
 .tree-couple { display: flex; align-items: center; gap: 10px; position: relative; }
 .marriage-badge {
   display: flex; flex-direction: column; align-items: center; gap: 2px;

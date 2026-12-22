@@ -140,7 +140,7 @@
           '<div class="tree-dashboard">' +
             '<div class="tree-main-card">' +
               '<div class="tree-filter-bar no-print">' +
-                '<div class="tree-title-wrap"><h2>🌳 Pohon Keluarga</h2><p>Klik kartu anggota untuk lihat profil &amp; hubungan</p></div>' +
+                '<div class="tree-title-wrap"><h2>Pohon Keluarga</h2><p>Klik kartu anggota untuk lihat profil &amp; hubungan</p></div>' +
                 '<div class="tree-controls">' +
                   '<select id="filterCabangSelect">' + optCabang + '</select>' +
                   '<button type="button" id="btnResetAkar" class="btn btn-outline btn-sm">Akar Utama</button>' +
@@ -153,12 +153,16 @@
                 '<button type="button" id="btnZoomOut" class="btn btn-outline btn-sm">−</button>' +
                 '<span id="zoomPctLabel" style="font-weight:700;min-width:52px;text-align:center;">100%</span>' +
                 '<button type="button" id="btnZoomIn" class="btn btn-outline btn-sm">+</button>' +
-                '<button type="button" id="btnCetakBagan" class="btn btn-outline btn-sm">🖨️ Cetak Bagan</button>' +
+                '<button type="button" id="btnCetakBagan" class="btn btn-outline btn-sm">' +
+                  '<svg class="svg-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>' +
+                  ' Cetak Bagan</button>' +
               '</div>' +
             '</div>' +
             '<div class="summary-col no-print">' +
               '<div class="widget-card">' +
-                '<div class="widget-head">👥 Ringkasan Keluarga</div>' +
+                '<div class="widget-head">' +
+                  '<svg class="svg-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>' +
+                  ' Ringkasan Keluarga</div>' +
                 '<div class="widget-body">' +
                   '<div class="stat-hero"><strong>' + anggota.length + '</strong><span>Total Anggota</span></div>' +
                   '<div class="gen-row"><span>Masih Hidup</span><strong>' + hidup + ' orang</strong></div>' +
@@ -168,7 +172,9 @@
                 '</div>' +
               '</div>' +
               '<div class="widget-card">' +
-                '<div class="widget-head gold">🎂 Ulang Tahun Terdekat</div>' +
+                '<div class="widget-head gold">' +
+                  '<svg class="svg-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>' +
+                  ' Ulang Tahun Terdekat</div>' +
                 '<div class="widget-body">' +
                   (bdayList.length ? bdayList.slice(0, 4).map(function (b) {
                     return '<div class="bday-item">' + buatAvatarHtml(b.a, 'user-avatar-sm') +
@@ -231,7 +237,7 @@
 
         ctx.el.innerHTML =
           '<div class="page-card">' +
-            '<h2 style="margin-top:0;color:#36462E;">🤝 Cek Hubungan Kekerabatan ("Siapa Dia?")</h2>' +
+            '<h2 style="margin-top:0;color:#36462E;">Cek Hubungan Kekerabatan ("Siapa Dia?")</h2>' +
             '<p style="color:#6B7264;">Pilih dua nama anggota keluarga untuk melacak leluhur bersama, jalur pihak ayah/ibu, dan sebutan dalam istilah Indonesia &amp; Jawa.</p>' +
             '<div class="grid-2">' +
               '<div class="field-group"><label for="kinA">Dari Sudut Pandang (Orang A)</label><select id="kinA">' + opts + '</select></div>' +
@@ -263,7 +269,7 @@
               res.jalur.map(function (n, idx) {
                 var isLca = res.lca && n.ID_Anggota === res.lca.ID_Anggota;
                 return (idx > 0 ? '<span>→</span>' : '') +
-                  '<span class="path-chip' + (isLca ? ' lca' : '') + '">' + (isLca ? '⭐ ' : '') + escapeHtml(n.Nama_Lengkap) + '</span>';
+                  '<span class="path-chip' + (isLca ? ' lca' : '') + '">' + (isLca ? 'Leluhur Bersama: ' : '') + escapeHtml(n.Nama_Lengkap) + '</span>';
               }).join('') +
             '</div>' +
           '</div>';
@@ -283,7 +289,7 @@
         ctx.el.innerHTML =
           '<div class="page-card">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">' +
-              '<div><h2 style="margin:0;color:#36462E;">📖 Direktori Keluarga</h2><p style="margin:0;color:#6B7264;">Total ' + (data.anggota || []).length + ' anggota tercatat</p></div>' +
+              '<div><h2 style="margin:0;color:#36462E;">Direktori Keluarga</h2><p style="margin:0;color:#6B7264;">Total ' + (data.anggota || []).length + ' anggota tercatat</p></div>' +
               '<input type="search" id="dirFilterInput" placeholder="Filter nama, domisili, cabang..." style="min-height:44px;padding:8px 14px;border-radius:10px;border:1.5px solid #E5DEC9;min-width:240px;font-size:16px;">' +
             '</div>' +
             '<div id="dirGridContainer" class="dir-grid"></div>' +
@@ -337,7 +343,7 @@
 
         ctx.el.innerHTML =
           '<div class="page-card">' +
-            '<h2 style="margin-top:0;color:#36462E;">🛡️ Antrean Usulan Koreksi Data</h2>' +
+            '<h2 style="margin-top:0;color:#36462E;">Antrean Usulan Koreksi Data</h2>' +
             (!list.length ? '<p style="color:#6B7264;">Belum ada usulan koreksi dari anggota keluarga.</p>' :
               '<div class="tbl-wrap"><table class="data-table"><thead><tr><th>Anggota</th><th>Pengusul</th><th>Isi Koreksi</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
               list.map(function (u) {
@@ -392,7 +398,7 @@
         ctx.el.innerHTML =
           '<div class="page-card">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">' +
-              '<div><h2 style="margin:0;color:#36462E;">⚙️ Kelola Data Silsilah</h2>' +
+              '<div><h2 style="margin:0;color:#36462E;">Kelola Data Silsilah</h2>' +
               '<p style="margin:0;color:#6B7264;">Peran aktif: <strong>' + escapeHtml(me.role) + '</strong>' + (me.cabang !== 'ALL' ? ' (Cabang: ' + escapeHtml(me.cabang) + ')' : '') + '</p></div>' +
               '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
                 '<button type="button" id="btnTambahAnggota" class="btn btn-primary">+ Tambah Anggota</button>' +
@@ -442,7 +448,7 @@
     var waBtn = '';
     if (a.No_WA) {
       var waNum = String(a.No_WA).replace(/^0/, '62').replace(/[^0-9]/g, '');
-      waBtn = '<a class="btn btn-primary btn-sm" href="https://wa.me/' + waNum + '" target="_blank" rel="noopener">💬 Sapa via WhatsApp</a>';
+      waBtn = '<a class="btn btn-primary btn-sm" href="https://wa.me/' + waNum + '" target="_blank" rel="noopener">Sapa via WhatsApp</a>';
     }
 
     document.getElementById('profilNamaJudul').textContent = a.Nama_Lengkap;
@@ -453,7 +459,7 @@
           '<h3 style="margin:0;">' + escapeHtml(a.Nama_Lengkap) + '</h3>' +
           '<div style="color:#6B7264;">' + escapeHtml(a.Nama_Panggilan || '') + ' • ' + escapeHtml(a.Cabang_Trah || 'Utama') + ' (' + escapeHtml(a.Status_Garis || 'Garis_Utama') + ')</div>' +
           '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">' +
-            '<button type="button" id="btnFokusPohon" class="btn btn-accent btn-sm">🌳 Fokus Bagan dari Sini</button>' +
+            '<button type="button" id="btnFokusPohon" class="btn btn-accent btn-sm">Fokus Bagan dari Sini</button>' +
             waBtn +
           '</div>' +
         '</div>' +
@@ -467,7 +473,7 @@
         '<div><strong>Status Hidup:</strong> ' + escapeHtml(a.Status_Hidup || 'Hidup') + (a.Tanggal_Wafat ? ' (' + escapeHtml(a.Tanggal_Wafat) + ')' : '') + '</div>' +
       '</div>' +
       '<details style="border:1.5px solid #E5DEC9;border-radius:10px;padding:12px;">' +
-        '<summary style="cursor:pointer;font-weight:700;color:#4A5D3F;">✏️ Ada salah ketik? Usulkan Koreksi Data</summary>' +
+        '<summary style="cursor:pointer;font-weight:700;color:#4A5D3F;">Ada salah ketik? Usulkan Koreksi Data</summary>' +
         '<form id="formKoreksiInline" style="margin-top:12px;">' +
           '<div class="field-group"><label>Nama Anda (Pengusul)</label><input type="text" id="korPengusul" required placeholder="Nama Anda..."></div>' +
           '<div class="field-group"><label>Detail Koreksi yang Diusulkan</label><textarea id="korIsi" rows="2" required placeholder="Contoh: Tahun lahir seharusnya 1960..."></textarea></div>' +
