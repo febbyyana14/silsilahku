@@ -177,11 +177,16 @@
             return '<option value="' + escapeHtml(c) + '"' + (selCabang === c ? ' selected' : '') + '>' + escapeHtml(c) + '</option>';
           }).join('');
 
+        var isAdminNow = Sesi.me && (Sesi.me.role === 'Super_Admin' || Sesi.me.role === 'Admin_Cabang');
+        var subPohon = isAdminNow
+          ? 'Klik kartu anggota untuk <strong>+ Tambah Pasangan</strong>, <strong>+ Tambah Anak</strong>, atau edit data'
+          : 'Geser kanvas atau klik kartu untuk melihat profil anggota';
+
         ctx.el.innerHTML =
           '<div id="treeDashWrap" class="tree-dashboard' + (HST.panelCollapsed ? ' panel-collapsed' : '') + '">' +
             '<div class="tree-main-card">' +
               '<div class="tree-filter-bar no-print">' +
-                '<div class="tree-title-wrap"><h2>Pohon Keluarga</h2><p>Geser kanvas atau klik kartu untuk melihat profil anggota</p></div>' +
+                '<div class="tree-title-wrap"><h2>Pohon Keluarga</h2><p>' + subPohon + '</p></div>' +
                 '<div class="tree-controls">' +
                   '<select id="filterCabangSelect" aria-label="Filter cabang trah">' + optCabang + '</select>' +
                   '<button type="button" id="btnResetAkar" class="btn btn-outline btn-sm">Akar Utama</button>' +
@@ -851,6 +856,12 @@
       waBtn = '<a class="btn btn-primary btn-sm" href="https://wa.me/' + waNum + '" target="_blank" rel="noopener">Sapa via WhatsApp</a>';
     }
 
+    var isAdmin = Sesi.me && (Sesi.me.role === 'Super_Admin' || Sesi.me.role === 'Admin_Cabang');
+    var adminBtns = isAdmin
+      ? '<button type="button" id="btnQuickPasangan" class="btn btn-outline-primary btn-sm">+ Tambah Pasangan</button>' +
+        '<button type="button" id="btnQuickAnak" class="btn btn-primary btn-sm">+ Tambah Anak</button>'
+      : '';
+
     document.getElementById('profilNamaJudul').textContent = a.Nama_Lengkap;
     document.getElementById('profilBody').innerHTML =
       '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">' +
@@ -858,8 +869,9 @@
         '<div>' +
           '<h3 style="margin:0;font-size:20px;">' + escapeHtml(a.Nama_Lengkap) + '</h3>' +
           '<div style="color:#5F685D;">' + escapeHtml(a.Nama_Panggilan || '') + ' • ' + escapeHtml(a.Cabang_Trah || 'Utama') + ' (' + escapeHtml(a.Status_Garis === 'Menantu' ? 'Menantu' : 'Garis Utama') + ')</div>' +
-          '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">' +
-            '<button type="button" id="btnFokusPohon" class="btn btn-accent btn-sm">Fokus Bagan dari Sini</button>' +
+          '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">' +
+            adminBtns +
+            '<button type="button" id="btnFokusPohon" class="btn btn-accent btn-sm">Fokus Bagan</button>' +
             waBtn +
           '</div>' +
         '</div>' +
@@ -888,6 +900,16 @@
       TreeView.rootId = a.ID_Anggota;
       Router.pergi('pohon');
     };
+    if (isAdmin) {
+      document.getElementById('btnQuickPasangan').onclick = function () {
+        tutupModal('modalProfil');
+        bukaFormAnggota(null, { mode: 'pasangan', partner: a });
+      };
+      document.getElementById('btnQuickAnak').onclick = function () {
+        tutupModal('modalProfil');
+        bukaFormAnggota(null, { mode: 'anak', parent: a });
+      };
+    }
     document.getElementById('formKoreksiInline').onsubmit = function (e) {
       e.preventDefault();
       var pengusul = document.getElementById('korPengusul').value;
@@ -904,11 +926,43 @@
   // ============================================
   // FORM TAMBAH / EDIT ANGGOTA & PERNIKAHAN
   // ============================================
-  function bukaFormAnggota(agt) {
+  function bukaFormAnggota(agt, opts) {
+    opts = opts || {};
     var me = Sesi.me || {};
     var isEdit = !!agt;
-    var a = agt || { Jenis_Kelamin: 'L', Status_Anak: 'Kandung', Status_Hidup: 'Hidup', Status_Garis: 'Garis_Utama', Urutan_Anak: 1, Cabang_Trah: me.cabang !== 'ALL' ? me.cabang : 'Utama' };
     var list = CACHE_DATA.anggota || [];
+    var nikahList = CACHE_DATA.pernikahan || [];
+
+    var defaultCabang = me.cabang !== 'ALL' ? me.cabang : 'Utama';
+    var a = agt || {
+      Jenis_Kelamin: 'L', Status_Anak: 'Kandung', Status_Hidup: 'Hidup',
+      Status_Garis: 'Garis_Utama', Urutan_Anak: 1, Cabang_Trah: defaultCabang
+    };
+
+    var bannerHtml = '';
+    if (!isEdit && opts.mode === 'pasangan' && opts.partner) {
+      var ptn = opts.partner;
+      a.Jenis_Kelamin = ptn.Jenis_Kelamin === 'L' ? 'P' : 'L';
+      a.Status_Garis = 'Menantu';
+      a.Cabang_Trah = ptn.Cabang_Trah || defaultCabang;
+      bannerHtml = '<div class="form-context-banner">Menambahkan pasangan untuk <strong>' + escapeHtml(ptn.Nama_Lengkap) + '</strong>. Setelah disimpan, pernikahan otomatis tertaut di bagan.</div>';
+    } else if (!isEdit && opts.mode === 'anak' && opts.parent) {
+      var prt = opts.parent;
+      a.Status_Garis = 'Garis_Utama';
+      a.Cabang_Trah = prt.Cabang_Trah || defaultCabang;
+      var relNikah = nikahList.find(function (n) { return n.ID_Suami === prt.ID_Anggota || n.ID_Istri === prt.ID_Anggota; });
+      if (relNikah) {
+        a.ID_Ayah = relNikah.ID_Suami;
+        a.ID_Ibu = relNikah.ID_Istri;
+      } else if (prt.Jenis_Kelamin === 'L') {
+        a.ID_Ayah = prt.ID_Anggota;
+      } else {
+        a.ID_Ibu = prt.ID_Anggota;
+      }
+      var jmlAnak = list.filter(function (x) { return x.ID_Ayah === prt.ID_Anggota || x.ID_Ibu === prt.ID_Anggota; }).length;
+      a.Urutan_Anak = jmlAnak + 1;
+      bannerHtml = '<div class="form-context-banner">Menambahkan anak ke-' + a.Urutan_Anak + ' dari <strong>' + escapeHtml(prt.Nama_Lengkap) + '</strong>. Kartu akan langsung muncul di bawah orang tua.</div>';
+    }
 
     function optParent(jk, selId) {
       return '<option value="">-- Tidak Ada / Belum Tercatat --</option>' +
@@ -916,30 +970,60 @@
           .map(function (x) { return '<option value="' + x.ID_Anggota + '"' + (x.ID_Anggota === selId ? ' selected' : '') + '>' + escapeHtml(x.Nama_Lengkap) + '</option>'; }).join('');
     }
 
-    document.getElementById('judulFormAnggota').textContent = isEdit ? ('Edit: ' + a.Nama_Lengkap) : 'Tambah Anggota Baru';
+    document.getElementById('judulFormAnggota').textContent = isEdit
+      ? ('Edit: ' + a.Nama_Lengkap)
+      : (opts.mode === 'pasangan' ? 'Tambah Pasangan' : (opts.mode === 'anak' ? 'Tambah Anak' : 'Tambah Anggota Baru'));
+
     var form = document.getElementById('formAnggota');
     form.innerHTML =
-      '<div class="grid-2">' +
-        '<div class="field-group"><label>Nama Lengkap *</label><input id="fNama" required value="' + escapeHtml(a.Nama_Lengkap || '') + '"></div>' +
-        '<div class="field-group"><label>Nama Panggilan</label><input id="fPanggilan" value="' + escapeHtml(a.Nama_Panggilan || '') + '"></div>' +
-        '<div class="field-group"><label>Jenis Kelamin</label><select id="fJK"><option value="L"' + (a.Jenis_Kelamin === 'L' ? ' selected' : '') + '>Laki-laki</option><option value="P"' + (a.Jenis_Kelamin === 'P' ? ' selected' : '') + '>Perempuan</option></select></div>' +
-        '<div class="field-group"><label>Cabang / Rumpun Keluarga</label><input id="fCabang" placeholder="Misal: Utama, Cabang Surabaya" value="' + escapeHtml(a.Cabang_Trah || 'Utama') + '"' + (me.role === 'Admin_Cabang' ? ' readonly' : '') + '></div>' +
-        '<div class="field-group"><label>Garis Keturunan</label><select id="fGaris"><option value="Garis_Utama"' + (a.Status_Garis !== 'Menantu' ? ' selected' : '') + '>Garis Utama (Trah)</option><option value="Menantu"' + (a.Status_Garis === 'Menantu' ? ' selected' : '') + '>Menantu</option></select></div>' +
-        '<div class="field-group"><label>Urutan Anak ke-</label><input type="number" id="fUrutan" min="1" value="' + (a.Urutan_Anak || 1) + '"></div>' +
-        '<div class="field-group"><label>Tanggal Lahir</label><input type="date" id="fTglLahir" value="' + escapeHtml(a.Tanggal_Lahir || '') + '"></div>' +
-        '<div class="field-group"><label>Tahun Lahir Perkiraan</label><input type="number" id="fThnLahir" placeholder="Misal: 1945" value="' + escapeHtml(a.Tahun_Lahir_Perkiraan || '') + '"></div>' +
-        '<div class="field-group"><label>Ayah</label><select id="fAyah">' + optParent('L', a.ID_Ayah) + '</select></div>' +
-        '<div class="field-group"><label>Ibu</label><select id="fIbu">' + optParent('P', a.ID_Ibu) + '</select></div>' +
-        '<div class="field-group"><label>Status Anak</label><select id="fStatusAnak"><option value="Kandung"' + (a.Status_Anak === 'Kandung' ? ' selected' : '') + '>Kandung</option><option value="Angkat"' + (a.Status_Anak === 'Angkat' ? ' selected' : '') + '>Angkat</option><option value="Tiri"' + (a.Status_Anak === 'Tiri' ? ' selected' : '') + '>Tiri</option></select></div>' +
-        '<div class="field-group"><label>Status Hidup</label><select id="fHidup"><option value="Hidup"' + (a.Status_Hidup !== 'Wafat' ? ' selected' : '') + '>Hidup</option><option value="Wafat"' + (a.Status_Hidup === 'Wafat' ? ' selected' : '') + '>Wafat</option></select></div>' +
-        '<div class="field-group"><label>Domisili</label><input id="fDomisili" value="' + escapeHtml(a.Domisili || '') + '"></div>' +
-        '<div class="field-group"><label>No. WhatsApp (Opsional)</label><input id="fWA" placeholder="08..." value="' + escapeHtml(a.No_WA || '') + '"></div>' +
+      bannerHtml +
+      '<div class="form-section">' +
+        '<div class="form-section-title">1. Data Utama (Wajib)</div>' +
+        '<div class="grid-2">' +
+          '<div class="field-group"><label>Nama Lengkap *</label><input id="fNama" required placeholder="Contoh: Budi Santoso" value="' + escapeHtml(a.Nama_Lengkap || '') + '"></div>' +
+          '<div class="field-group"><label>Jenis Kelamin</label><select id="fJK"><option value="L"' + (a.Jenis_Kelamin === 'L' ? ' selected' : '') + '>Laki-laki</option><option value="P"' + (a.Jenis_Kelamin === 'P' ? ' selected' : '') + '>Perempuan</option></select></div>' +
+        '</div>' +
+        '<div class="field-group" style="margin-bottom:0;">' +
+          '<label>Posisi di Bagan Silsilah</label>' +
+          '<select id="fGaris">' +
+            '<option value="Garis_Utama"' + (a.Status_Garis !== 'Menantu' ? ' selected' : '') + '>Keturunan Asli / Sesepuh (Kotak garis tegas)</option>' +
+            '<option value="Menantu"' + (a.Status_Garis === 'Menantu' ? ' selected' : '') + '>Menantu / Pasangan Masuk (Kotak putus-putus di sebelah pasangan)</option>' +
+          '</select>' +
+        '</div>' +
       '</div>' +
-      '<div class="field-group"><label>Foto Profil (Otomatis dikompres sebelum unggah)</label><input type="file" id="fFotoInput" accept="image/*"></div>' +
+
+      '<div class="form-section">' +
+        '<div class="form-section-title">2. Hubungan Orang Tua &amp; Urutan Anak</div>' +
+        '<div class="grid-2">' +
+          '<div class="field-group"><label>Ayah</label><select id="fAyah">' + optParent('L', a.ID_Ayah) + '</select></div>' +
+          '<div class="field-group"><label>Ibu</label><select id="fIbu">' + optParent('P', a.ID_Ibu) + '</select></div>' +
+        '</div>' +
+        '<div class="field-group" style="margin-bottom:0;">' +
+          '<label>Urutan Anak ke-</label>' +
+          '<input type="number" id="fUrutan" min="1" value="' + (a.Urutan_Anak || 1) + '">' +
+          '<span class="form-helper">Dipakai sistem untuk membedakan kakak vs adik serta sebutan Pakde/Budhe vs Paklik/Bulik.</span>' +
+        '</div>' +
+      '</div>' +
+
+      '<details class="form-section"' + (isEdit ? ' open' : '') + '>' +
+        '<summary class="form-section-title" style="cursor:pointer;margin-bottom:0;">3. Info Pelengkap (Opsional — klik untuk buka)</summary>' +
+        '<div class="grid-2" style="margin-top:12px;">' +
+          '<div class="field-group"><label>Nama Panggilan</label><input id="fPanggilan" value="' + escapeHtml(a.Nama_Panggilan || '') + '"></div>' +
+          '<div class="field-group"><label>Cabang / Rumpun Keluarga</label><input id="fCabang" placeholder="Misal: Utama, Cabang Surabaya" value="' + escapeHtml(a.Cabang_Trah || 'Utama') + '"' + (me.role === 'Admin_Cabang' ? ' readonly' : '') + '></div>' +
+          '<div class="field-group"><label>Tanggal Lahir</label><input type="date" id="fTglLahir" value="' + escapeHtml(a.Tanggal_Lahir || '') + '"></div>' +
+          '<div class="field-group"><label>Tahun Lahir Perkiraan</label><input type="number" id="fThnLahir" placeholder="Misal: 1945" value="' + escapeHtml(a.Tahun_Lahir_Perkiraan || '') + '"></div>' +
+          '<div class="field-group"><label>Status Anak</label><select id="fStatusAnak"><option value="Kandung"' + (a.Status_Anak === 'Kandung' ? ' selected' : '') + '>Kandung</option><option value="Angkat"' + (a.Status_Anak === 'Angkat' ? ' selected' : '') + '>Angkat</option><option value="Tiri"' + (a.Status_Anak === 'Tiri' ? ' selected' : '') + '>Tiri</option></select></div>' +
+          '<div class="field-group"><label>Status Hidup</label><select id="fHidup"><option value="Hidup"' + (a.Status_Hidup !== 'Wafat' ? ' selected' : '') + '>Hidup</option><option value="Wafat"' + (a.Status_Hidup === 'Wafat' ? ' selected' : '') + '>Wafat</option></select></div>' +
+          '<div class="field-group"><label>Domisili</label><input id="fDomisili" value="' + escapeHtml(a.Domisili || '') + '"></div>' +
+          '<div class="field-group"><label>No. WhatsApp</label><input id="fWA" placeholder="08..." value="' + escapeHtml(a.No_WA || '') + '"></div>' +
+        '</div>' +
+        '<div class="field-group" style="margin-bottom:0;"><label>Foto Profil (Otomatis dikompres sebelum unggah)</label><input type="file" id="fFotoInput" accept="image/*"></div>' +
+      '</details>' +
+
       '<div class="modal-footer">' +
         (isEdit ? '<button type="button" id="btnHapusAgt" class="btn btn-danger" style="margin-right:auto;">Hapus</button>' : '') +
         '<button type="button" class="btn btn-ghost" data-close-modal="modalAnggota">Batal</button>' +
-        '<button type="submit" id="btnSimpanAgt" class="btn btn-primary">Simpan Data</button>' +
+        '<button type="submit" id="btnSimpanAgt" class="btn btn-primary">' + (opts.mode === 'pasangan' ? 'Simpan &amp; Tautkan Pasangan' : 'Simpan Data') + '</button>' +
       '</div>';
 
     bukaModal('modalAnggota');
@@ -982,6 +1066,27 @@
       };
       var btn = document.getElementById('btnSimpanAgt');
       btn.disabled = true;
+
+      if (!isEdit && opts.mode === 'pasangan' && opts.partner) {
+        var ptn = opts.partner;
+        T('member.save', payload)
+          .then(function (r) {
+            var idSuami = payload.Jenis_Kelamin === 'L' ? r.id : ptn.ID_Anggota;
+            var idIstri = payload.Jenis_Kelamin === 'P' ? r.id : ptn.ID_Anggota;
+            return T('marriage.save', { ID_Suami: idSuami, ID_Istri: idIstri }, { sesudah: [['tree.getData', {}]] });
+          })
+          .then(function () {
+            toast('Pasangan berhasil ditambahkan dan ditautkan ke bagan!', 'ok');
+            tutupModal('modalAnggota');
+            Router.muatUlang();
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            toast(err.message, 'err');
+          });
+        return;
+      }
+
       T('member.save', payload, { sesudah: [['tree.getData', {}]] })
         .then(function (r) {
           toast(r.message, 'ok');
