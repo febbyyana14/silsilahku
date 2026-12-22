@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SilsilahKu — Pohon Keluarga &amp; Pelacak Kekerabatan</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="topProgress" class="top-progress" aria-hidden="true"></div>
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- GERBANG KODE KELUARGA -->
+  <section id="gateScreen" class="gate-screen">
+    <div class="gate-card">
+      <div class="gate-emblem" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="56" height="56" fill="none">
+          <circle cx="32" cy="32" r="30" fill="#FAF6EE" stroke="#DDA94B" stroke-width="2"/>
+          <path d="M32 48V28M32 36C27 33 23 28 24 22M32 32C37 29 41 24 40 19M32 28C32 22 32 18 32 15" stroke="#4A5D3F" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="24" cy="20" r="4" fill="#DDA94B"/><circle cx="40" cy="18" r="4" fill="#DDA94B"/><circle cx="32" cy="14" r="4.5" fill="#4A5D3F"/>
+          <circle cx="20" cy="28" r="3" fill="#657958"/><circle cx="44" cy="26" r="3" fill="#657958"/>
+        </svg>
+      </div>
+      <h1>SilsilahKu</h1>
+      <p class="gate-sub">Satu Keluarga, Sejuta Cerita. Masukkan Kode Keluarga untuk membuka pohon silsilah.</p>
+      <form id="gateForm" class="gate-form">
+        <div class="field-group">
+          <label for="inputKodeKeluarga">Kode Keluarga</label>
+          <div class="input-with-btn">
+            <input type="password" id="inputKodeKeluarga" placeholder="Masukkan kode keluarga..." required autocomplete="off">
+            <button type="button" id="toggleKodeBtn" class="btn-icon-inline" aria-label="Tampilkan atau sembunyikan kode">👁</button>
+          </div>
+          <span id="gateError" class="inline-error"></span>
+        </div>
+        <button type="submit" id="btnMasukKeluarga" class="btn btn-primary btn-block">Masuk ke Silsilah</button>
+      </form>
+      <div class="gate-divider"><span>atau</span></div>
+      <button type="button" id="btnBukaLoginAdminGate" class="btn btn-ghost btn-block">Masuk sebagai Admin / Pengelola</button>
+    </div>
+  </section>
+
+  <!-- SHELL UTAMA APLIKASI -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- SIDEBAR KIRI (Deep Sage Heritage) -->
+    <aside id="sidebar" class="sidebar" aria-label="Menu Utama">
+      <div class="sidebar-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="42" height="42" fill="none">
+            <path d="M24 40V20M24 28C19 25 15 21 16 16M24 24C29 21 33 17 32 13" stroke="#DDA94B" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="16" cy="14" r="3.5" fill="#DDA94B"/><circle cx="32" cy="12" r="3.5" fill="#DDA94B"/><circle cx="24" cy="10" r="4" fill="#FAF6EE"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <strong>SilsilahKu</strong>
+          <span>Satu Keluarga,<br>Sejuta Cerita</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav">
+        <a href="#/pohon" class="nav-item active" data-route="pohon">
+          <span class="nav-icon">🌳</span>
+          <span class="nav-label">Pohon Keluarga</span>
+        </a>
+        <a href="#/hubungan" class="nav-item" data-route="hubungan">
+          <span class="nav-icon">🤝</span>
+          <span class="nav-label">Cek Hubungan</span>
+        </a>
+        <a href="#/direktori" class="nav-item" data-route="direktori">
+          <span class="nav-icon">📖</span>
+          <span class="nav-label">Direktori</span>
+        </a>
+        <a href="#/koreksi" class="nav-item admin-only hidden" data-route="koreksi">
+          <span class="nav-icon">🛡️</span>
+          <span class="nav-label">Antrean Koreksi</span>
+          <span id="navBadgeKoreksi" class="nav-badge hidden">0</span>
+        </a>
+        <a href="#/admin" class="nav-item admin-only hidden" data-route="admin">
+          <span class="nav-icon">⚙️</span>
+          <span class="nav-label">Kelola Data</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-house" aria-hidden="true">🏡</div>
+        <p class="sidebar-quote"><em>"Kenangan hari ini,<br>untuk esok nanti... ♡"</em></p>
+      </div>
+    </aside>
+
+    <!-- KONTEN UTAMA -->
+    <div class="main-wrapper">
+      <header class="topbar no-print">
+        <button type="button" id="btnMenuMobile" class="btn-mobile-menu" aria-label="Buka menu">☰</button>
+        <div class="topbar-search">
+          <span class="search-ico" aria-hidden="true">🔍</span>
+          <input type="search" id="globalSearchInput" placeholder="Cari nama keluarga, anggota..." autocomplete="off">
+          <div id="globalSearchDropdown" class="search-dropdown hidden"></div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" id="btnSegarkanData" class="btn btn-outline btn-sm" title="Muat ulang data terbaru dari server">↻ Segarkan</button>
+          <div class="user-pill" id="userRolePill">
+            <span class="user-avatar-sm" id="userAvatarInitial">K</span>
+            <span id="userRoleLabel">Anggota Keluarga</span>
+          </div>
+          <button type="button" id="btnModeAdmin" class="btn btn-accent btn-sm">Mode Admin</button>
+          <button type="button" id="btnKeluar" class="btn btn-ghost btn-sm">Keluar</button>
+        </div>
+      </header>
+
+      <main id="isi" class="content-area">
+        <!-- Konten halaman dirender instan oleh Router di sini -->
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL LOGIN ADMIN -->
+  <div id="modalAdminLogin" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="judulModalAdmin">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="judulModalAdmin">Masuk Mode Admin</h2>
+        <button type="button" class="btn-close" data-close-modal="modalAdminLogin" aria-label="Tutup">✕</button>
+      </div>
+      <form id="formAdminLogin" class="modal-body">
+        <div class="field-group">
+          <label for="inputIdAdmin">ID Admin (Opsional untuk Super Admin)</label>
+          <input type="text" id="inputIdAdmin" placeholder="Contoh: ADM-0001 atau ADM-0002" autocomplete="off">
+        </div>
+        <div class="field-group">
+          <label for="inputPinAdmin">PIN Admin</label>
+          <input type="password" id="inputPinAdmin" placeholder="Masukkan PIN Admin..." required autocomplete="off">
+          <span id="adminLoginError" class="inline-error"></span>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="modalAdminLogin">Batal</button>
+          <button type="submit" id="btnSubmitAdminLogin" class="btn btn-primary">Verifikasi PIN</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- DRAWER / MODAL DETAIL PROFIL ANGGOTA -->
+  <div id="modalProfil" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profilNamaJudul">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h2 id="profilNamaJudul">Detail Anggota Keluarga</h2>
+        <button type="button" class="btn-close" data-close-modal="modalProfil" aria-label="Tutup">✕</button>
+      </div>
+      <div id="profilBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL FORM TAMBAH / EDIT ANGGOTA -->
+  <div id="modalAnggota" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="judulFormAnggota">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h2 id="judulFormAnggota">Tambah / Edit Anggota</h2>
+        <button type="button" class="btn-close" data-close-modal="modalAnggota" aria-label="Tutup">✕</button>
+      </div>
+      <form id="formAnggota" class="modal-body"></form>
+    </div>
+  </div>
+
+  <script defer src="js/config.js"></script>
+  <script defer src="js/api.js"></script>
+  <script defer src="js/kinship.js"></script>
+  <script defer src="js/tree.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
