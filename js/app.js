@@ -715,8 +715,9 @@
             '<div><h2>Kelola Data Silsilah</h2>' +
             '<p>Akses: <strong>' + escapeHtml(formatPeran(me.role)) + '</strong>' + (me.cabang !== 'ALL' ? ' (Cabang: ' + escapeHtml(me.cabang) + ')' : '') + '</p></div>' +
             '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-              '<button type="button" id="btnTambahAnggota" class="btn btn-primary">+ Tambah Anggota</button>' +
-              '<button type="button" id="btnTambahNikah" class="btn btn-outline-primary">+ Tautkan Pernikahan</button>' +
+              '<button type="button" id="btnTambahKeluargaInti" class="btn btn-primary">+ Tambah Keluarga Inti</button>' +
+              '<button type="button" id="btnTambahAnggota" class="btn btn-outline-primary">+ Tambah Anggota</button>' +
+              '<button type="button" id="btnTambahNikah" class="btn btn-outline">+ Tautkan Pernikahan</button>' +
             '</div>' +
           '</div>' +
           '<div class="page-card">' +
@@ -732,6 +733,7 @@
       });
     },
     afterRender: function (el) {
+      document.getElementById('btnTambahKeluargaInti').onclick = function () { bukaFormKeluargaInti(); };
       document.getElementById('btnTambahAnggota').onclick = function () { bukaFormAnggota(null); };
       document.getElementById('btnTambahNikah').onclick = function () { bukaFormPernikahan(); };
 
@@ -1058,6 +1060,167 @@
   // ============================================
   // FORM TAMBAH / EDIT ANGGOTA & PERNIKAHAN
   // ============================================
+  function bukaFormKeluargaInti() {
+    var me = Sesi.me || {};
+    var defaultCabang = me.cabang !== 'ALL' ? me.cabang : 'Utama';
+    var list = CACHE_DATA.anggota || [];
+    var optL = '<option value="">-- Buat Data Suami Baru --</option>' +
+      list.filter(function (x) { return x.Jenis_Kelamin === 'L'; })
+        .map(function (x) { return '<option value="' + x.ID_Anggota + '">' + escapeHtml(x.Nama_Lengkap) + ' (' + escapeHtml(x.Cabang_Trah || 'Utama') + ')</option>'; }).join('');
+    var optP = '<option value="">-- Buat Data Istri Baru --</option>' +
+      list.filter(function (x) { return x.Jenis_Kelamin === 'P'; })
+        .map(function (x) { return '<option value="' + x.ID_Anggota + '">' + escapeHtml(x.Nama_Lengkap) + ' (' + escapeHtml(x.Cabang_Trah || 'Utama') + ')</option>'; }).join('');
+
+    document.getElementById('judulFormAnggota').textContent = 'Tambah 1 Keluarga Inti (Suami, Istri & Anak)';
+    var form = document.getElementById('formAnggota');
+    form.innerHTML =
+      '<div class="form-context-banner">Isi Suami, Istri, dan Anak-anak sekaligus di satu layar. Semuanya akan otomatis tersambung di bagan.</div>' +
+      '<div class="field-group"><label>Cabang / Rumpun Keluarga</label><input id="kiCabang" value="' + escapeHtml(defaultCabang) + '"' + (me.role === 'Admin_Cabang' ? ' readonly' : '') + '></div>' +
+
+      '<div class="form-section">' +
+        '<div class="form-section-title">1. Data Suami</div>' +
+        '<div class="field-group"><label>Pilih Anggota atau Buat Baru</label><select id="kiSuamiSelect">' + optL + '</select></div>' +
+        '<div id="kiSuamiBaruBox" class="grid-2">' +
+          '<div class="field-group" style="margin-bottom:0;"><label>Nama Lengkap Suami *</label><input id="kiSuamiNama" placeholder="Contoh: Ahmad Siregar"></div>' +
+          '<div class="field-group" style="margin-bottom:0;"><label>Posisi di Bagan</label><select id="kiSuamiGaris"><option value="Garis_Utama">Keturunan Asli / Sesepuh</option><option value="Menantu">Menantu</option></select></div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="form-section">' +
+        '<div class="form-section-title">2. Data Istri</div>' +
+        '<div class="field-group"><label>Pilih Anggota atau Buat Baru</label><select id="kiIstriSelect">' + optP + '</select></div>' +
+        '<div id="kiIstriBaruBox" class="grid-2">' +
+          '<div class="field-group" style="margin-bottom:0;"><label>Nama Lengkap Istri *</label><input id="kiIstriNama" placeholder="Contoh: Siti Nurhayati"></div>' +
+          '<div class="field-group" style="margin-bottom:0;"><label>Posisi di Bagan</label><select id="kiIstriGaris"><option value="Menantu" selected>Menantu</option><option value="Garis_Utama">Keturunan Asli / Sesepuh</option></select></div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="form-section">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">' +
+          '<div class="form-section-title" style="margin:0;">3. Daftar Anak (Opsional)</div>' +
+          '<button type="button" id="btnAddAnakRow" class="btn btn-outline-primary btn-sm">+ Tambah Baris Anak</button>' +
+        '</div>' +
+        '<div id="kiAnakList" style="display:flex;flex-direction:column;gap:8px;"></div>' +
+        '<span class="form-helper">Kosongkan nama anak jika pasangan ini belum memiliki anak.</span>' +
+      '</div>' +
+
+      '<div class="modal-footer">' +
+        '<button type="button" class="btn btn-ghost" data-close-modal="modalAnggota">Batal</button>' +
+        '<button type="submit" id="btnSimpanKI" class="btn btn-primary">Simpan Keluarga Inti</button>' +
+      '</div>';
+
+    bukaModal('modalAnggota');
+
+    var sSel = document.getElementById('kiSuamiSelect');
+    var iSel = document.getElementById('kiIstriSelect');
+    sSel.onchange = function () { document.getElementById('kiSuamiBaruBox').classList.toggle('hidden', !!sSel.value); };
+    iSel.onchange = function () { document.getElementById('kiIstriBaruBox').classList.toggle('hidden', !!iSel.value); };
+
+    var anakListEl = document.getElementById('kiAnakList');
+    function tambahBarisAnak() {
+      var idx = anakListEl.children.length + 1;
+      var row = document.createElement('div');
+      row.className = 'ki-anak-row';
+      row.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) 120px 70px auto;gap:8px;align-items:center;';
+      row.innerHTML =
+        '<input type="text" class="ki-anak-nama" placeholder="Nama Anak ke-' + idx + '" style="min-height:40px;padding:6px 10px;border:1px solid #E6E0D3;border-radius:8px;font-size:15px;">' +
+        '<select class="ki-anak-jk" style="min-height:40px;padding:6px 8px;border:1px solid #E6E0D3;border-radius:8px;font-size:14.5px;"><option value="L">Laki-laki</option><option value="P">Perempuan</option></select>' +
+        '<input type="number" class="ki-anak-urutan" min="1" value="' + idx + '" title="Urutan anak" style="min-height:40px;padding:6px 8px;border:1px solid #E6E0D3;border-radius:8px;font-size:14.5px;">' +
+        '<button type="button" class="btn btn-outline btn-sm ki-anak-del" title="Hapus baris" style="min-height:40px;">✕</button>';
+      anakListEl.appendChild(row);
+    }
+    tambahBarisAnak();
+    document.getElementById('btnAddAnakRow').onclick = tambahBarisAnak;
+    anakListEl.onclick = function (e) {
+      var del = e.target.closest('.ki-anak-del');
+      if (del) del.closest('.ki-anak-row').remove();
+    };
+
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      var cabang = document.getElementById('kiCabang').value.trim() || 'Utama';
+      var idSuami = sSel.value;
+      var namaSuami = document.getElementById('kiSuamiNama').value.trim();
+      var idIstri = iSel.value;
+      var namaIstri = document.getElementById('kiIstriNama').value.trim();
+
+      if (!idSuami && !namaSuami) { toast('Isi Nama Suami atau pilih dari daftar.', 'warn'); return; }
+      if (!idIstri && !namaIstri) { toast('Isi Nama Istri atau pilih dari daftar.', 'warn'); return; }
+
+      var anakPayload = [];
+      anakListEl.querySelectorAll('.ki-anak-row').forEach(function (r) {
+        var nm = r.querySelector('.ki-anak-nama').value.trim();
+        if (nm) {
+          anakPayload.push({
+            Nama_Lengkap: nm,
+            Jenis_Kelamin: r.querySelector('.ki-anak-jk').value,
+            Urutan_Anak: Number(r.querySelector('.ki-anak-urutan').value) || 1
+          });
+        }
+      });
+
+      var btn = document.getElementById('btnSimpanKI');
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+
+      var p = Promise.resolve();
+      if (!idSuami) {
+        p = p.then(function () {
+          return T('member.save', {
+            Nama_Lengkap: namaSuami,
+            Jenis_Kelamin: 'L',
+            Cabang_Trah: cabang,
+            Status_Garis: document.getElementById('kiSuamiGaris').value
+          }).then(function (r) { idSuami = r.id; });
+        });
+      }
+      if (!idIstri) {
+        p = p.then(function () {
+          return T('member.save', {
+            Nama_Lengkap: namaIstri,
+            Jenis_Kelamin: 'P',
+            Cabang_Trah: cabang,
+            Status_Garis: document.getElementById('kiIstriGaris').value
+          }).then(function (r) { idIstri = r.id; });
+        });
+      }
+
+      p = p.then(function () {
+        var sudahNikah = (CACHE_DATA.pernikahan || []).some(function (n) {
+          return n.ID_Suami === idSuami && n.ID_Istri === idIstri;
+        });
+        if (sudahNikah) return Promise.resolve();
+        return T('marriage.save', { ID_Suami: idSuami, ID_Istri: idIstri });
+      });
+
+      anakPayload.forEach(function (anak) {
+        p = p.then(function () {
+          return T('member.save', {
+            Nama_Lengkap: anak.Nama_Lengkap,
+            Jenis_Kelamin: anak.Jenis_Kelamin,
+            Urutan_Anak: anak.Urutan_Anak,
+            Cabang_Trah: cabang,
+            Status_Garis: 'Garis_Utama',
+            ID_Ayah: idSuami,
+            ID_Ibu: idIstri
+          });
+        });
+      });
+
+      p.then(function () {
+        return Q('tree.getData', { _fresh: true }, { paksa: true });
+      }).then(function () {
+        toast('Keluarga inti berhasil disimpan dan tersambung!', 'ok');
+        tutupModal('modalAnggota');
+        Router.muatUlang();
+      }).catch(function (err) {
+        btn.disabled = false;
+        btn.textContent = 'Simpan Keluarga Inti';
+        toast(err.message, 'err');
+      });
+    };
+  }
+
   function bukaFormAnggota(agt, opts) {
     opts = opts || {};
     var me = Sesi.me || {};
