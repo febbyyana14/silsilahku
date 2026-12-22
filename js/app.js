@@ -155,6 +155,39 @@
           return mapA[n.ID_Suami] && mapA[n.ID_Istri];
         }).length;
 
+        // Hitung rincian per generasi
+        var genMap = {};
+        function getGen(id, depth) {
+          if (genMap[id]) return genMap[id];
+          if (depth > 15) return 1;
+          var node = mapA[id];
+          if (!node) return 1;
+          var gA = (node.ID_Ayah && mapA[node.ID_Ayah]) ? getGen(node.ID_Ayah, depth + 1) : 0;
+          var gI = (node.ID_Ibu && mapA[node.ID_Ibu]) ? getGen(node.ID_Ibu, depth + 1) : 0;
+          var g = (gA || gI) ? (Math.max(gA, gI) + 1) : 1;
+          genMap[id] = g;
+          return g;
+        }
+        anggota.forEach(function (a) { getGen(a.ID_Anggota, 0); });
+        // Samakan generasi menantu yang tidak punya orang tua tercatat dengan pasangannya
+        (data.pernikahan || []).forEach(function (n) {
+          var s = mapA[n.ID_Suami], i = mapA[n.ID_Istri];
+          if (s && i) {
+            if (s.Status_Garis === 'Menantu' && !s.ID_Ayah && !s.ID_Ibu) genMap[s.ID_Anggota] = genMap[i.ID_Anggota] || 1;
+            if (i.Status_Garis === 'Menantu' && !i.ID_Ayah && !i.ID_Ibu) genMap[i.ID_Anggota] = genMap[s.ID_Anggota] || 1;
+          }
+        });
+        var genCounts = {};
+        anggota.forEach(function (a) {
+          var g = genMap[a.ID_Anggota] || 1;
+          genCounts[g] = (genCounts[g] || 0) + 1;
+        });
+        var romawi = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+        var genRowsHtml = Object.keys(genCounts).sort(function (a, b) { return Number(a) - Number(b); }).map(function (g) {
+          var lbl = romawi[Number(g)] || g;
+          return '<div class="gen-row"><span>Generasi ' + lbl + '</span><strong>' + genCounts[g] + ' orang</strong></div>';
+        }).join('');
+
         var now = new Date();
         var bdayList = [];
         anggota.forEach(function (a) {
@@ -220,6 +253,7 @@
                   '<div class="gen-row"><span>Wafat (Leluhur)</span><strong>' + wafat + ' orang</strong></div>' +
                   '<div class="gen-row"><span>Pernikahan Tercatat</span><strong>' + pernikahanValid + '</strong></div>' +
                   '<div class="gen-row"><span>Cabang Trah</span><strong>' + cabangList.length + ' cabang</strong></div>' +
+                  (genRowsHtml ? '<div style="margin-top:10px;padding-top:8px;border-top:1px solid #E6E0D3;"><div style="font-size:12.5px;font-weight:700;color:#5F685D;margin-bottom:4px;">SEBARAN GENERASI</div>' + genRowsHtml + '</div>' : '') +
                 '</div>' +
               '</div>' +
               '<div class="widget-card">' +
@@ -619,16 +653,25 @@
   Router.daftar('admin', {
     muat: function () { return [['tree.getData', {}]]; },
     render: function (ctx) {
-      return Q('tree.getData', {}).then(function (data) {
+      var me = Sesi.me || {};
+      var isSA = me.role === 'Super_Admin';
+      var tab = HST.adminTab || 'anggota';
+      if (!isSA && tab === 'adminlog') tab = 'anggota';
+
+      var reqs = [Q('tree.getData', {})];
+      if (isSA && tab === 'adminlog') {
+        reqs.push(Q('admin.list', {}));
+        reqs.push(Q('admin.logs', {}));
+      }
+
+      return Promise.all(reqs).then(function (allRes) {
+        var data = allRes[0];
         if (ctx.basi() || !data) return;
         CACHE_DATA = data;
         terapkanBranding(data.settings);
-        var me = Sesi.me || {};
         var anggota = data.anggota || [];
         var pernikahan = data.pernikahan || [];
         var settings = data.settings || { SITE_NAME: 'SilsilahKu', SITE_TAGLINE: 'Arsip Silsilah Keluarga', SITE_LOGO_ID: '', SITE_LOGO_URL: '' };
-        var isSA = me.role === 'Super_Admin';
-        var tab = HST.adminTab || 'anggota';
 
         var mapA = {};
         anggota.forEach(function (a) { mapA[a.ID_Anggota] = a; });
@@ -667,11 +710,42 @@
                   '<td data-label="ID"><code>' + escapeHtml(n.ID_Nikah) + '</code></td>' +
                   '<td data-label="Suami"><strong>' + escapeHtml(namaS) + '</strong></td>' +
                   '<td data-label="Istri"><strong>' + escapeHtml(namaI) + '</strong></td>' +
-                  '<td data-label="Status">' + escapeHtml(n.Tanggal_Nikah || '-') + ' • ' + escapeHtml(n.Status || 'Menikah') + '</td>' +
-                  '<td data-label="Aksi"><button class="btn btn-outline btn-sm" style="color:#C53030;border-color:#FCA5A5;" data-del-nikah="' + n.ID_Nikah + '">Hapus</button></td>' +
+                  '<td data-label="Status">' + escapeHtml(n.Tanggal_Nikah || '-') + ' • ' + escapeHtml(n.Status || 'Menikah') + ' (Ke-' + (n.Urutan_Pasangan || 1) + ')</td>' +
+                  '<td data-label="Aksi"><div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+                    '<button class="btn btn-outline-primary btn-sm" data-edit-nikah="' + n.ID_Nikah + '">Edit</button>' +
+                    '<button class="btn btn-outline btn-sm" style="color:#C53030;border-color:#FCA5A5;" data-del-nikah="' + n.ID_Nikah + '">Hapus</button>' +
+                  '</div></td>' +
                 '</tr>';
               }).join('') +
             '</tbody></table></div>';
+        } else if (tab === 'adminlog' && isSA) {
+          var admins = allRes[1] || [];
+          var logs = allRes[2] || [];
+          CACHE_DATA.admins = admins;
+          tabelHtml =
+            '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">' +
+              '<h3 style="margin:0;font-size:18px;color:#26402B;">Daftar Admin Cabang &amp; Pengelola</h3>' +
+              '<button type="button" id="btnTambahAdmin" class="btn btn-primary btn-sm">+ Tambah Admin</button>' +
+            '</div>' +
+            (!admins.length ? '<p style="color:#5F685D;">Belum ada Admin Cabang tambahan (saat ini hanya Super Admin utama ADM-0001).</p>' :
+              '<div class="tbl-wrap" style="margin-bottom:24px;"><table class="data-table responsive-table"><thead><tr><th>ID</th><th>Nama Admin</th><th>Peran</th><th>Cabang</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
+              admins.map(function (adm) {
+                return '<tr><td data-label="ID"><code>' + escapeHtml(adm.ID_Admin) + '</code></td>' +
+                  '<td data-label="Nama"><strong>' + escapeHtml(adm.Nama_Admin) + '</strong></td>' +
+                  '<td data-label="Peran">' + escapeHtml(formatPeran(adm.Peran)) + '</td>' +
+                  '<td data-label="Cabang">' + escapeHtml(adm.Cabang_Trah || 'ALL') + '</td>' +
+                  '<td data-label="Status"><span class="badge ' + (adm.Status_Aktif === 'Aktif' ? 'badge-ok' : 'badge-muted') + '">' + escapeHtml(adm.Status_Aktif) + '</span></td>' +
+                  '<td data-label="Aksi"><button class="btn btn-outline-primary btn-sm" data-edit-adm="' + adm.ID_Admin + '">Edit</button></td></tr>';
+              }).join('') + '</tbody></table></div>') +
+            '<h3 style="margin:18px 0 10px;font-size:18px;color:#26402B;">Riwayat Aktivitas Terbaru</h3>' +
+            (!logs.length ? '<p style="color:#5F685D;">Belum ada catatan aktivitas.</p>' :
+              '<div class="tbl-wrap"><table class="data-table responsive-table"><thead><tr><th>Waktu</th><th>Aktor</th><th>Aksi</th><th>Ringkasan</th></tr></thead><tbody>' +
+              logs.slice(0, 30).map(function (l) {
+                return '<tr><td data-label="Waktu" style="font-size:13px;color:#5F685D;">' + escapeHtml(String(l.Timestamp || '').slice(0, 16).replace('T', ' ')) + '</td>' +
+                  '<td data-label="Aktor"><strong>' + escapeHtml(l.Aktor) + '</strong></td>' +
+                  '<td data-label="Aksi"><code>' + escapeHtml(l.Aksi) + '</code></td>' +
+                  '<td data-label="Ringkasan">' + escapeHtml(l.Ringkasan) + '</td></tr>';
+              }).join('') + '</tbody></table></div>');
         } else {
           tabelHtml =
             '<div class="grid-2">' +
@@ -709,9 +783,10 @@
               '<div class="tabs-bar" style="border-bottom:none;padding-bottom:0;margin-bottom:0;">' +
                 '<button type="button" class="tab-btn' + (tab === 'anggota' ? ' active' : '') + '" data-adm-tab="anggota">Data Anggota <span class="tab-count">' + anggota.length + '</span></button>' +
                 '<button type="button" class="tab-btn' + (tab === 'pernikahan' ? ' active' : '') + '" data-adm-tab="pernikahan">Data Pernikahan <span class="tab-count">' + pernikahan.length + '</span></button>' +
+                (isSA ? '<button type="button" class="tab-btn' + (tab === 'adminlog' ? ' active' : '') + '" data-adm-tab="adminlog">Admin &amp; Log</button>' : '') +
                 '<button type="button" class="tab-btn' + (tab === 'pengaturan' ? ' active' : '') + '" data-adm-tab="pengaturan">Pengaturan</button>' +
               '</div>' +
-              (tab !== 'pengaturan' ? '<input type="search" id="adminTableSearch" placeholder="Cari di tabel ini..." style="min-height:40px;padding:6px 12px;border-radius:8px;border:1px solid #E6E0D3;min-width:220px;font-size:14.5px;">' : '') +
+              ((tab === 'anggota' || tab === 'pernikahan') ? '<input type="search" id="adminTableSearch" placeholder="Cari di tabel ini..." style="min-height:40px;padding:6px 12px;border-radius:8px;border:1px solid #E6E0D3;min-width:220px;font-size:14.5px;">' : '') +
             '</div>' +
             tabelHtml +
           '</div>';
@@ -800,6 +875,9 @@
         };
       }
 
+      var btnAddAdm = document.getElementById('btnTambahAdmin');
+      if (btnAddAdm) btnAddAdm.onclick = function () { bukaFormAdmin(null); };
+
       el.onclick = function (e) {
         var tabBtn = e.target.closest('[data-adm-tab]');
         if (tabBtn) {
@@ -817,6 +895,20 @@
           var id = editBtn.getAttribute('data-edit-agt');
           var agt = (CACHE_DATA.anggota || []).find(function (x) { return x.ID_Anggota === id; });
           if (agt) bukaFormAnggota(agt);
+          return;
+        }
+        var editNikahBtn = e.target.closest('[data-edit-nikah]');
+        if (editNikahBtn) {
+          var idNE = editNikahBtn.getAttribute('data-edit-nikah');
+          var nkh = (CACHE_DATA.pernikahan || []).find(function (x) { return x.ID_Nikah === idNE; });
+          if (nkh) bukaFormPernikahan(nkh);
+          return;
+        }
+        var editAdmBtn = e.target.closest('[data-edit-adm]');
+        if (editAdmBtn) {
+          var idAdm = editAdmBtn.getAttribute('data-edit-adm');
+          var adm = (CACHE_DATA.admins || []).find(function (x) { return x.ID_Admin === idAdm; });
+          if (adm) bukaFormAdmin(adm);
           return;
         }
         var delNikahBtn = e.target.closest('[data-del-nikah]');
@@ -1113,17 +1205,23 @@
     }
   }
 
-  function bukaFormPernikahan() {
+  function bukaFormPernikahan(nikah) {
+    var isEdit = !!nikah;
+    var n = nikah || { Status: 'Menikah', Urutan_Pasangan: 1 };
     var list = CACHE_DATA.anggota || [];
-    var optL = list.filter(function (x) { return x.Jenis_Kelamin === 'L'; }).map(function (x) { return '<option value="' + x.ID_Anggota + '">' + escapeHtml(x.Nama_Lengkap) + '</option>'; }).join('');
-    var optP = list.filter(function (x) { return x.Jenis_Kelamin === 'P'; }).map(function (x) { return '<option value="' + x.ID_Anggota + '">' + escapeHtml(x.Nama_Lengkap) + '</option>'; }).join('');
+    var optL = list.filter(function (x) { return x.Jenis_Kelamin === 'L'; }).map(function (x) { return '<option value="' + x.ID_Anggota + '"' + (x.ID_Anggota === n.ID_Suami ? ' selected' : '') + '>' + escapeHtml(x.Nama_Lengkap) + '</option>'; }).join('');
+    var optP = list.filter(function (x) { return x.Jenis_Kelamin === 'P'; }).map(function (x) { return '<option value="' + x.ID_Anggota + '"' + (x.ID_Anggota === n.ID_Istri ? ' selected' : '') + '>' + escapeHtml(x.Nama_Lengkap) + '</option>'; }).join('');
 
-    document.getElementById('judulFormAnggota').textContent = 'Tautkan Pernikahan';
+    document.getElementById('judulFormAnggota').textContent = isEdit ? ('Edit Pernikahan ' + n.ID_Nikah) : 'Tautkan Pernikahan';
     var form = document.getElementById('formAnggota');
     form.innerHTML =
       '<div class="field-group"><label>Suami</label><select id="nSuami">' + optL + '</select></div>' +
       '<div class="field-group"><label>Istri</label><select id="nIstri">' + optP + '</select></div>' +
-      '<div class="field-group"><label>Tanggal Pernikahan</label><input type="date" id="nTgl"></div>' +
+      '<div class="grid-2">' +
+        '<div class="field-group"><label>Tanggal Pernikahan</label><input type="date" id="nTgl" value="' + escapeHtml(n.Tanggal_Nikah || '') + '"></div>' +
+        '<div class="field-group"><label>Status</label><select id="nStatus"><option value="Menikah"' + (n.Status === 'Menikah' ? ' selected' : '') + '>Menikah</option><option value="Cerai"' + (n.Status === 'Cerai' ? ' selected' : '') + '>Cerai</option><option value="Wafat"' + (n.Status === 'Wafat' ? ' selected' : '') + '>Wafat</option></select></div>' +
+      '</div>' +
+      '<div class="field-group"><label>Urutan Pasangan ke-</label><input type="number" id="nUrutan" min="1" value="' + (n.Urutan_Pasangan || 1) + '"></div>' +
       '<div class="modal-footer">' +
         '<button type="button" class="btn btn-ghost" data-close-modal="modalAnggota">Batal</button>' +
         '<button type="submit" class="btn btn-primary">Simpan Pernikahan</button>' +
@@ -1132,12 +1230,54 @@
     form.onsubmit = function (e) {
       e.preventDefault();
       T('marriage.save', {
+        ID_Nikah: n.ID_Nikah || '',
         ID_Suami: document.getElementById('nSuami').value,
         ID_Istri: document.getElementById('nIstri').value,
-        Tanggal_Nikah: document.getElementById('nTgl').value
+        Tanggal_Nikah: document.getElementById('nTgl').value,
+        Status: document.getElementById('nStatus').value,
+        Urutan_Pasangan: document.getElementById('nUrutan').value
       }, { sesudah: [['tree.getData', {}]] })
         .then(function (r) {
           toast(r.message, 'ok');
+          tutupModal('modalAnggota');
+          Router.muatUlang();
+        })
+        .catch(function (err) { toast(err.message, 'err'); });
+    };
+  }
+
+  function bukaFormAdmin(adm) {
+    var isEdit = !!adm;
+    var a = adm || { Peran: 'Admin_Cabang', Cabang_Trah: 'Utama', Status_Aktif: 'Aktif' };
+    document.getElementById('judulFormAnggota').textContent = isEdit ? ('Edit Admin: ' + a.Nama_Admin) : 'Tambah Admin Baru';
+    var form = document.getElementById('formAnggota');
+    form.innerHTML =
+      '<div class="field-group"><label>Nama Admin *</label><input id="admNama" required value="' + escapeHtml(a.Nama_Admin || '') + '"></div>' +
+      '<div class="grid-2">' +
+        '<div class="field-group"><label>Peran</label><select id="admPeran"><option value="Admin_Cabang"' + (a.Peran !== 'Super_Admin' ? ' selected' : '') + '>Admin Cabang</option><option value="Super_Admin"' + (a.Peran === 'Super_Admin' ? ' selected' : '') + '>Super Admin</option></select></div>' +
+        '<div class="field-group"><label>Cabang yang Dikelola</label><input id="admCabang" value="' + escapeHtml(a.Cabang_Trah || 'Utama') + '"></div>' +
+      '</div>' +
+      '<div class="grid-2">' +
+        '<div class="field-group"><label>PIN ' + (isEdit ? '(Kosongkan jika tidak diubah)' : '* (min 4 digit)') + '</label><input type="password" id="admPin" ' + (isEdit ? '' : 'required minlength="4"') + ' autocomplete="off"></div>' +
+        '<div class="field-group"><label>Status</label><select id="admStatus"><option value="Aktif"' + (a.Status_Aktif !== 'Nonaktif' ? ' selected' : '') + '>Aktif</option><option value="Nonaktif"' + (a.Status_Aktif === 'Nonaktif' ? ' selected' : '') + '>Nonaktif</option></select></div>' +
+      '</div>' +
+      '<div class="modal-footer">' +
+        '<button type="button" class="btn btn-ghost" data-close-modal="modalAnggota">Batal</button>' +
+        '<button type="submit" class="btn btn-primary">Simpan Admin</button>' +
+      '</div>';
+    bukaModal('modalAnggota');
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      T('admin.save', {
+        ID_Admin: a.ID_Admin || '',
+        Nama_Admin: document.getElementById('admNama').value,
+        Peran: document.getElementById('admPeran').value,
+        Cabang_Trah: document.getElementById('admCabang').value,
+        PIN: document.getElementById('admPin').value,
+        Status_Aktif: document.getElementById('admStatus').value
+      }, { sesudah: [['admin.list', {}]] })
+        .then(function (r) {
+          toast(r.message + (isEdit ? '' : ' ID: ' + r.id), 'ok');
           tutupModal('modalAnggota');
           Router.muatUlang();
         })
