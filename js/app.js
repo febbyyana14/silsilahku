@@ -11,7 +11,29 @@
   function formatPeran(role) {
     if (role === 'Super_Admin') return 'Super Admin';
     if (role === 'Admin_Cabang') return 'Admin Cabang';
-    return 'Anggota Keluarga';
+    return 'Mode Preview';
+  }
+
+  function terapkanBranding(settings) {
+    if (!settings) return;
+    var nama = settings.SITE_NAME || 'SilsilahKu';
+    var tag = settings.SITE_TAGLINE || 'Arsip Silsilah Keluarga';
+    var logoUrl = settings.SITE_LOGO_URL || '';
+
+    var titleEl = document.getElementById('brandTitle');
+    var tagEl = document.getElementById('brandTagline');
+    var logoBox = document.getElementById('brandLogoBox');
+    if (titleEl) titleEl.textContent = nama;
+    if (tagEl) tagEl.textContent = tag;
+    document.title = nama + ' — ' + tag;
+
+    if (logoBox) {
+      if (logoUrl) {
+        logoBox.innerHTML = '<img src="' + escapeHtml(logoUrl) + '" alt="Logo" style="width:36px;height:36px;border-radius:8px;object-fit:cover;border:1px solid rgba(255,255,255,0.2);">';
+      } else {
+        logoBox.innerHTML = '<svg viewBox="0 0 40 40" width="36" height="36" fill="none"><path d="M20 34V17M20 24c-4-2.5-7-6-6-10M20 20c4-2.5 7-6 6-10" stroke="#C99E4E" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="12" r="2.8" fill="#C99E4E"/><circle cx="26" cy="10" r="2.8" fill="#C99E4E"/><circle cx="20" cy="8" r="3.2" fill="#F7F5F0"/></svg>';
+      }
+    }
   }
 
   function toast(msg, type) {
@@ -114,6 +136,7 @@
       return Q('tree.getData', {}).then(function (data) {
         if (ctx.basi() || !data) return;
         CACHE_DATA = data;
+        terapkanBranding(data.settings);
         var anggota = data.anggota || [];
         perbaruiStatusSidebar(anggota);
 
@@ -397,6 +420,7 @@
       return Q('tree.getData', {}).then(function (data) {
         if (ctx.basi() || !data) return;
         CACHE_DATA = data;
+        terapkanBranding(data.settings);
         var anggota = data.anggota || [];
         var cabSet = {};
         anggota.forEach(function (a) { if (a.Cabang_Trah) cabSet[a.Cabang_Trah] = true; });
@@ -593,9 +617,11 @@
       return Q('tree.getData', {}).then(function (data) {
         if (ctx.basi() || !data) return;
         CACHE_DATA = data;
+        terapkanBranding(data.settings);
         var me = Sesi.me || {};
         var anggota = data.anggota || [];
         var pernikahan = data.pernikahan || [];
+        var settings = data.settings || { SITE_NAME: 'SilsilahKu', SITE_TAGLINE: 'Arsip Silsilah Keluarga', SITE_LOGO_ID: '', SITE_LOGO_URL: '' };
         var isSA = me.role === 'Super_Admin';
         var tab = HST.adminTab || 'anggota';
 
@@ -606,7 +632,7 @@
         if (tab === 'anggota') {
           tabelHtml =
             '<div class="tbl-wrap"><table class="data-table responsive-table" id="adminTableAnggota">' +
-              '<thead><tr><th>ID</th><th>Nama &amp; Panggilan</th><th>Cabang</th><th>Lahir / Urutan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
+              '<thead><tr><th>ID</th><th>Nama &amp; Panggilan</th><th>Cabang / Rumpun</th><th>Lahir / Urutan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
               anggota.map(function (a) {
                 var bolehEdit = isSA || (String(a.Cabang_Trah || '').toLowerCase() === String(me.cabang || '').toLowerCase());
                 var thn = a.Tahun_Lahir_Perkiraan || (a.Tanggal_Lahir ? String(a.Tanggal_Lahir).slice(0, 4) : '-');
@@ -622,7 +648,7 @@
                   '</div></td></tr>';
               }).join('') +
             '</tbody></table></div>';
-        } else {
+        } else if (tab === 'pernikahan') {
           tabelHtml = !pernikahan.length
             ? '<div class="empty-state"><p style="margin:0;color:#5F685D;">Belum ada data pernikahan tercatat.</p></div>'
             : '<div class="tbl-wrap"><table class="data-table responsive-table" id="adminTableNikah">' +
@@ -641,6 +667,27 @@
                 '</tr>';
               }).join('') +
             '</tbody></table></div>';
+        } else {
+          tabelHtml =
+            '<div class="grid-2">' +
+              (isSA ?
+                '<form id="formPengaturanWeb" style="background:#F7F5F0;padding:18px;border-radius:12px;border:1px solid #E6E0D3;">' +
+                  '<h3 style="margin:0 0 12px;font-size:18px;color:#26402B;">Identitas &amp; Logo Website</h3>' +
+                  '<div class="field-group"><label for="setSiteName">Nama Website</label><input id="setSiteName" required value="' + escapeHtml(settings.SITE_NAME) + '"></div>' +
+                  '<div class="field-group"><label for="setSiteTag">Tagline / Subjudul</label><input id="setSiteTag" value="' + escapeHtml(settings.SITE_TAGLINE) + '"></div>' +
+                  '<div class="field-group"><label for="setLogoFile">Unggah Logo Website (Opsional)</label><input type="file" id="setLogoFile" accept="image/*">' +
+                    (settings.SITE_LOGO_URL ? '<div style="margin-top:6px;display:flex;align-items:center;gap:10px;"><img src="' + escapeHtml(settings.SITE_LOGO_URL) + '" style="width:42px;height:42px;border-radius:8px;object-fit:cover;"><span style="font-size:13px;color:#5F685D;">Logo aktif saat ini</span></div>' : '') +
+                  '</div>' +
+                  '<button type="submit" id="btnSimpanWeb" class="btn btn-primary">Simpan Identitas Website</button>' +
+                '</form>' : '') +
+              '<form id="formGantiPin" style="background:#F7F5F0;padding:18px;border-radius:12px;border:1px solid #E6E0D3;">' +
+                '<h3 style="margin:0 0 12px;font-size:18px;color:#26402B;">Ganti PIN / Password Admin</h3>' +
+                '<div class="field-group"><label for="pinLama">PIN Lama</label><input type="password" id="pinLama" required autocomplete="off"></div>' +
+                '<div class="field-group"><label for="pinBaru">PIN Baru (minimal 4 karakter)</label><input type="password" id="pinBaru" required minlength="4" autocomplete="off"></div>' +
+                '<div class="field-group"><label for="pinKonfirm">Ulangi PIN Baru</label><input type="password" id="pinKonfirm" required minlength="4" autocomplete="off"></div>' +
+                '<button type="submit" id="btnSimpanPin" class="btn btn-primary">Perbarui PIN Admin</button>' +
+              '</form>' +
+            '</div>';
         }
 
         ctx.el.innerHTML =
@@ -657,8 +704,9 @@
               '<div class="tabs-bar" style="border-bottom:none;padding-bottom:0;margin-bottom:0;">' +
                 '<button type="button" class="tab-btn' + (tab === 'anggota' ? ' active' : '') + '" data-adm-tab="anggota">Data Anggota <span class="tab-count">' + anggota.length + '</span></button>' +
                 '<button type="button" class="tab-btn' + (tab === 'pernikahan' ? ' active' : '') + '" data-adm-tab="pernikahan">Data Pernikahan <span class="tab-count">' + pernikahan.length + '</span></button>' +
+                '<button type="button" class="tab-btn' + (tab === 'pengaturan' ? ' active' : '') + '" data-adm-tab="pengaturan">Pengaturan</button>' +
               '</div>' +
-              '<input type="search" id="adminTableSearch" placeholder="Cari di tabel ini..." style="min-height:40px;padding:6px 12px;border-radius:8px;border:1px solid #E6E0D3;min-width:220px;font-size:14.5px;">' +
+              (tab !== 'pengaturan' ? '<input type="search" id="adminTableSearch" placeholder="Cari di tabel ini..." style="min-height:40px;padding:6px 12px;border-radius:8px;border:1px solid #E6E0D3;min-width:220px;font-size:14.5px;">' : '') +
             '</div>' +
             tabelHtml +
           '</div>';
@@ -676,6 +724,74 @@
             var txt = tr.getAttribute('data-search') || '';
             tr.style.display = (!q || txt.indexOf(q) !== -1) ? '' : 'none';
           });
+        };
+      }
+
+      var formWeb = document.getElementById('formPengaturanWeb');
+      if (formWeb) {
+        var curSet = CACHE_DATA.settings || {};
+        var uploadedLogo = { ID_File_Foto: curSet.SITE_LOGO_ID || '', URL_Foto: curSet.SITE_LOGO_URL || '' };
+        var logoInput = document.getElementById('setLogoFile');
+        if (logoInput) {
+          logoInput.onchange = function (e) {
+            var file = e.target.files[0];
+            if (!file) return;
+            kompresGambar(file, 256, function (b64) {
+              toast('Mengunggah logo...', 'ok');
+              T('photo.upload', { base64: b64, mimeType: 'image/jpeg', fileName: 'logo-' + file.name })
+                .then(function (r) {
+                  uploadedLogo = r;
+                  toast('Logo siap disimpan!', 'ok');
+                })
+                .catch(function (err) { toast(err.message, 'err'); });
+            });
+          };
+        }
+        formWeb.onsubmit = function (e) {
+          e.preventDefault();
+          var btn = document.getElementById('btnSimpanWeb');
+          btn.disabled = true;
+          T('settings.save', {
+            SITE_NAME: document.getElementById('setSiteName').value,
+            SITE_TAGLINE: document.getElementById('setSiteTag').value,
+            SITE_LOGO_ID: uploadedLogo.ID_File_Foto,
+            SITE_LOGO_URL: uploadedLogo.URL_Foto
+          }, { sesudah: [['tree.getData', {}]] })
+            .then(function (r) {
+              btn.disabled = false;
+              toast(r.message, 'ok');
+              Router.muatUlang();
+            })
+            .catch(function (err) {
+              btn.disabled = false;
+              toast(err.message, 'err');
+            });
+        };
+      }
+
+      var formPin = document.getElementById('formGantiPin');
+      if (formPin) {
+        formPin.onsubmit = function (e) {
+          e.preventDefault();
+          var pLama = document.getElementById('pinLama').value;
+          var pBaru = document.getElementById('pinBaru').value;
+          var pKonf = document.getElementById('pinKonfirm').value;
+          if (pBaru !== pKonf) {
+            toast('Konfirmasi PIN baru tidak cocok.', 'err');
+            return;
+          }
+          var btn = document.getElementById('btnSimpanPin');
+          btn.disabled = true;
+          T('auth.changePin', { pinLama: pLama, pinBaru: pBaru })
+            .then(function (r) {
+              btn.disabled = false;
+              formPin.reset();
+              toast(r.message, 'ok');
+            })
+            .catch(function (err) {
+              btn.disabled = false;
+              toast(err.message, 'err');
+            });
         };
       }
 
@@ -807,7 +923,7 @@
         '<div class="field-group"><label>Nama Lengkap *</label><input id="fNama" required value="' + escapeHtml(a.Nama_Lengkap || '') + '"></div>' +
         '<div class="field-group"><label>Nama Panggilan</label><input id="fPanggilan" value="' + escapeHtml(a.Nama_Panggilan || '') + '"></div>' +
         '<div class="field-group"><label>Jenis Kelamin</label><select id="fJK"><option value="L"' + (a.Jenis_Kelamin === 'L' ? ' selected' : '') + '>Laki-laki</option><option value="P"' + (a.Jenis_Kelamin === 'P' ? ' selected' : '') + '>Perempuan</option></select></div>' +
-        '<div class="field-group"><label>Cabang Trah</label><input id="fCabang" value="' + escapeHtml(a.Cabang_Trah || 'Utama') + '"' + (me.role === 'Admin_Cabang' ? ' readonly' : '') + '></div>' +
+        '<div class="field-group"><label>Cabang / Rumpun Keluarga</label><input id="fCabang" placeholder="Misal: Utama, Cabang Surabaya" value="' + escapeHtml(a.Cabang_Trah || 'Utama') + '"' + (me.role === 'Admin_Cabang' ? ' readonly' : '') + '></div>' +
         '<div class="field-group"><label>Garis Keturunan</label><select id="fGaris"><option value="Garis_Utama"' + (a.Status_Garis !== 'Menantu' ? ' selected' : '') + '>Garis Utama (Trah)</option><option value="Menantu"' + (a.Status_Garis === 'Menantu' ? ' selected' : '') + '>Menantu</option></select></div>' +
         '<div class="field-group"><label>Urutan Anak ke-</label><input type="number" id="fUrutan" min="1" value="' + (a.Urutan_Anak || 1) + '"></div>' +
         '<div class="field-group"><label>Tanggal Lahir</label><input type="date" id="fTglLahir" value="' + escapeHtml(a.Tanggal_Lahir || '') + '"></div>' +
@@ -947,12 +1063,12 @@
   // ============================================
   function terapkanBoot(boot) {
     Sesi.simpanBoot(boot);
-    var me = boot.me || Sesi.me || { role: 'Keluarga', nama: 'Anggota Keluarga' };
+    var me = boot.me || Sesi.me || { role: 'Preview', nama: 'Mode Preview' };
     Sesi.me = me;
     var isAdmin = me.role === 'Super_Admin' || me.role === 'Admin_Cabang';
 
     document.getElementById('userRoleLabel').textContent = formatPeran(me.role);
-    document.getElementById('userAvatarInitial').textContent = (formatPeran(me.role) || 'K')[0].toUpperCase();
+    document.getElementById('userAvatarInitial').textContent = isAdmin ? (formatPeran(me.role)[0].toUpperCase()) : 'P';
     document.getElementById('btnModeAdmin').classList.toggle('hidden', isAdmin);
 
     document.querySelectorAll('.admin-only').forEach(function (el) {
@@ -966,15 +1082,13 @@
   }
 
   function masukKeAplikasi() {
-    document.getElementById('gateScreen').classList.add('hidden');
-    document.getElementById('appShell').classList.remove('hidden');
     Router.renderAktif(false);
     Data.prefetch([['tree.getData', {}]]);
   }
 
   win.onSesiBerakhir = function (pesan) {
-    document.getElementById('appShell').classList.add('hidden');
-    document.getElementById('gateScreen').classList.remove('hidden');
+    terapkanBoot({ me: { role: 'Preview', nama: 'Mode Preview' }, pendingCount: 0 });
+    Router.pergi('pohon');
     if (pesan) toast(pesan, 'warn');
   };
 
@@ -986,37 +1100,6 @@
       if (closeBtn) tutupModal(closeBtn.getAttribute('data-close-modal'));
     });
 
-    document.getElementById('toggleKodeBtn').onclick = function () {
-      var inp = document.getElementById('inputKodeKeluarga');
-      inp.type = inp.type === 'password' ? 'text' : 'password';
-    };
-
-    document.getElementById('gateForm').onsubmit = function (e) {
-      e.preventDefault();
-      var kode = document.getElementById('inputKodeKeluarga').value;
-      var errEl = document.getElementById('gateError');
-      errEl.textContent = '';
-      var btn = document.getElementById('btnMasukKeluarga');
-      btn.disabled = true;
-
-      T('auth.verifyFamilyCode', { kode: kode }, {
-        lengkap: true,
-        sesudah: [['auth.boot', {}], ['tree.getData', {}]]
-      }).then(function (res) {
-        btn.disabled = false;
-        Sesi.simpan(res.data.token, res.data.me);
-        if (res.sesudah && res.sesudah[0] && res.sesudah[0].ok) terapkanBoot(res.sesudah[0].data);
-        if (res.sesudah && res.sesudah[1] && res.sesudah[1].ok) {
-          Data.c[Data.kunci('tree.getData', {})] = { d: res.sesudah[1].data, t: Date.now(), h: 1 };
-        }
-        masukKeAplikasi();
-      }).catch(function (err) {
-        btn.disabled = false;
-        errEl.textContent = err.message;
-      });
-    };
-
-    document.getElementById('btnBukaLoginAdminGate').onclick = function () { bukaModal('modalAdminLogin'); };
     document.getElementById('btnModeAdmin').onclick = function () { bukaModal('modalAdminLogin'); };
     document.getElementById('formAdminLogin').onsubmit = function (e) {
       e.preventDefault();
@@ -1090,7 +1173,7 @@
     };
     document.getElementById('btnKeluar').onclick = function () {
       Sesi.hapus();
-      win.onSesiBerakhir('Anda telah keluar.');
+      win.onSesiBerakhir('Keluar dari Mode Admin.');
     };
 
     if (Sesi.pulihkan()) {
@@ -1100,7 +1183,12 @@
         Data.pulihkanSesi();
         masukKeAplikasi();
         API.panggil('auth.boot', {}, { diam: true }).then(terapkanBoot).catch(function () { });
+      } else {
+        masukKeAplikasi();
       }
+    } else {
+      terapkanBoot({ me: { role: 'Preview', nama: 'Mode Preview' }, pendingCount: 0 });
+      masukKeAplikasi();
     }
   });
 })(window);
