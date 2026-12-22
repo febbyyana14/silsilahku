@@ -6,7 +6,13 @@
  */
 (function (win) {
   var CACHE_DATA = { anggota: [], pernikahan: [] };
-  var HST = {}; // State filter per halaman
+  var HST = { panelCollapsed: false, koreksiTab: 'Pending', adminTab: 'anggota' };
+
+  function formatPeran(role) {
+    if (role === 'Super_Admin') return 'Super Admin';
+    if (role === 'Admin_Cabang') return 'Admin Cabang';
+    return 'Anggota Keluarga';
+  }
 
   function toast(msg, type) {
     var box = document.getElementById('toastContainer');
@@ -49,11 +55,11 @@
       var spec = this.halaman[hash] || this.halaman.pohon;
       this.aktif = this.halaman[hash] ? hash : 'pohon';
 
-      // Tandai menu aktif
       document.querySelectorAll('#sidebarNav .nav-item').forEach(function (a) {
         a.classList.toggle('active', a.getAttribute('data-route') === self.aktif);
       });
       document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('sidebarBackdrop').classList.add('hidden');
 
       var seq = ++this.seq;
       var isiEl = document.getElementById('isi');
@@ -94,6 +100,11 @@
   };
   win.Router = Router;
 
+  function perbaruiStatusSidebar(anggota) {
+    var el = document.getElementById('sidebarSyncText');
+    if (el) el.textContent = 'Tersinkron • ' + (anggota ? anggota.length : 0) + ' anggota';
+  }
+
   // ============================================
   // HALAMAN 1: POHON KELUARGA INTERAKTIF
   // ============================================
@@ -104,16 +115,23 @@
         if (ctx.basi() || !data) return;
         CACHE_DATA = data;
         var anggota = data.anggota || [];
+        perbaruiStatusSidebar(anggota);
+
+        var mapA = {};
         var cabangSet = {};
-        anggota.forEach(function (a) { if (a.Cabang_Trah) cabangSet[a.Cabang_Trah] = true; });
+        anggota.forEach(function (a) {
+          mapA[a.ID_Anggota] = a;
+          if (a.Cabang_Trah) cabangSet[a.Cabang_Trah] = true;
+        });
         var cabangList = Object.keys(cabangSet).sort();
         var selCabang = HST.cabang || 'ALL';
 
-        // Hitung statistik ringkas
         var hidup = anggota.filter(function (a) { return a.Status_Hidup !== 'Wafat'; }).length;
         var wafat = anggota.length - hidup;
+        var pernikahanValid = (data.pernikahan || []).filter(function (n) {
+          return mapA[n.ID_Suami] && mapA[n.ID_Istri];
+        }).length;
 
-        // Ulang tahun terdekat
         var now = new Date();
         var bdayList = [];
         anggota.forEach(function (a) {
@@ -137,51 +155,57 @@
           }).join('');
 
         ctx.el.innerHTML =
-          '<div class="tree-dashboard">' +
+          '<div id="treeDashWrap" class="tree-dashboard' + (HST.panelCollapsed ? ' panel-collapsed' : '') + '">' +
             '<div class="tree-main-card">' +
               '<div class="tree-filter-bar no-print">' +
-                '<div class="tree-title-wrap"><h2>Pohon Keluarga</h2><p>Klik kartu anggota untuk lihat profil &amp; hubungan</p></div>' +
+                '<div class="tree-title-wrap"><h2>Pohon Keluarga</h2><p>Geser kanvas atau klik kartu untuk melihat profil anggota</p></div>' +
                 '<div class="tree-controls">' +
-                  '<select id="filterCabangSelect">' + optCabang + '</select>' +
+                  '<select id="filterCabangSelect" aria-label="Filter cabang trah">' + optCabang + '</select>' +
                   '<button type="button" id="btnResetAkar" class="btn btn-outline btn-sm">Akar Utama</button>' +
+                  '<button type="button" id="btnTogglePanel" class="btn btn-outline btn-sm">' + (HST.panelCollapsed ? 'Tampilkan Ringkasan' : 'Sembunyikan Panel') + '</button>' +
                 '</div>' +
               '</div>' +
               '<div id="treeViewport" class="tree-viewport">' +
                 '<div id="treeStage" class="tree-stage"></div>' +
-              '</div>' +
-              '<div class="tree-toolbar-bottom no-print">' +
-                '<button type="button" id="btnZoomOut" class="btn btn-outline btn-sm">−</button>' +
-                '<span id="zoomPctLabel" style="font-weight:700;min-width:52px;text-align:center;">100%</span>' +
-                '<button type="button" id="btnZoomIn" class="btn btn-outline btn-sm">+</button>' +
-                '<button type="button" id="btnCetakBagan" class="btn btn-outline btn-sm">' +
-                  '<svg class="svg-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>' +
-                  ' Cetak Bagan</button>' +
+                '<div class="tree-toolbar-bottom no-print">' +
+                  '<button type="button" id="btnZoomOut" class="pill-btn" aria-label="Perkecil">−</button>' +
+                  '<span id="zoomPctLabel" style="font-weight:700;min-width:46px;text-align:center;font-size:13.5px;">100%</span>' +
+                  '<button type="button" id="btnZoomIn" class="pill-btn" aria-label="Perbesar">+</button>' +
+                  '<span class="pill-sep"></span>' +
+                  '<button type="button" id="btnPusatkan" class="pill-btn">Pusatkan</button>' +
+                  '<span class="pill-sep"></span>' +
+                  '<button type="button" id="btnCetakBagan" class="pill-btn">' +
+                    '<svg class="svg-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>' +
+                    ' Cetak Bagan</button>' +
+                '</div>' +
               '</div>' +
             '</div>' +
             '<div class="summary-col no-print">' +
               '<div class="widget-card">' +
                 '<div class="widget-head">' +
-                  '<svg class="svg-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>' +
-                  ' Ringkasan Keluarga</div>' +
+                  '<svg class="svg-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>' +
+                  '<span>Ringkasan Keluarga</span>' +
+                '</div>' +
                 '<div class="widget-body">' +
                   '<div class="stat-hero"><strong>' + anggota.length + '</strong><span>Total Anggota</span></div>' +
                   '<div class="gen-row"><span>Masih Hidup</span><strong>' + hidup + ' orang</strong></div>' +
                   '<div class="gen-row"><span>Wafat (Leluhur)</span><strong>' + wafat + ' orang</strong></div>' +
-                  '<div class="gen-row"><span>Total Pernikahan</span><strong>' + (data.pernikahan || []).length + '</strong></div>' +
+                  '<div class="gen-row"><span>Pernikahan Tercatat</span><strong>' + pernikahanValid + '</strong></div>' +
                   '<div class="gen-row"><span>Cabang Trah</span><strong>' + cabangList.length + ' cabang</strong></div>' +
                 '</div>' +
               '</div>' +
               '<div class="widget-card">' +
                 '<div class="widget-head gold">' +
-                  '<svg class="svg-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>' +
-                  ' Ulang Tahun Terdekat</div>' +
+                  '<svg class="svg-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#2A2112" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>' +
+                  '<span>Ulang Tahun Terdekat</span>' +
+                '</div>' +
                 '<div class="widget-body">' +
                   (bdayList.length ? bdayList.slice(0, 4).map(function (b) {
                     return '<div class="bday-item">' + buatAvatarHtml(b.a, 'user-avatar-sm') +
                       '<div><div style="font-weight:700;font-size:14.5px;">' + escapeHtml(b.a.Nama_Lengkap) + '</div>' +
-                      '<div style="font-size:12.5px;color:#6B7264;">Tgl ' + b.tglStr + '</div></div>' +
-                      '<span class="bday-badge">' + (b.diff === 0 ? 'Hari ini!' : b.diff + ' hr lagi') + '</span></div>';
-                  }).join('') : '<p style="margin:0;color:#6B7264;font-size:14.5px;">Tidak ada ulang tahun dalam 60 hari ke depan.</p>') +
+                      '<div style="font-size:12.5px;color:#5F685D;">Tgl ' + b.tglStr + '</div></div>' +
+                      '<span class="bday-badge">' + (b.diff === 0 ? 'Hari ini' : b.diff + ' hr lagi') + '</span></div>';
+                  }).join('') : '<p style="margin:0;color:#5F685D;font-size:14.5px;">Tidak ada ulang tahun dalam 60 hari ke depan.</p>') +
                 '</div>' +
               '</div>' +
             '</div>' +
@@ -203,8 +227,17 @@
       };
       document.getElementById('btnResetAkar').onclick = function () {
         TreeView.rootId = null;
-        TreeView.x = 40; TreeView.y = 20; TreeView.scale = 1;
         TreeView.render(stage, CACHE_DATA.anggota || [], CACHE_DATA.pernikahan || [], HST.cabang || 'ALL', bukaDetailAnggota);
+        TreeView.fitCenter(viewport, stage);
+      };
+      document.getElementById('btnPusatkan').onclick = function () {
+        TreeView.fitCenter(viewport, stage);
+      };
+      document.getElementById('btnTogglePanel').onclick = function () {
+        HST.panelCollapsed = !HST.panelCollapsed;
+        var wrap = document.getElementById('treeDashWrap');
+        wrap.classList.toggle('panel-collapsed', HST.panelCollapsed);
+        this.textContent = HST.panelCollapsed ? 'Tampilkan Ringkasan' : 'Sembunyikan Panel';
       };
       document.getElementById('btnZoomIn').onclick = function () {
         TreeView.scale = Math.min(1.8, TreeView.scale + 0.15);
@@ -219,49 +252,127 @@
   });
 
   // ============================================
-  // HALAMAN 2: CEK HUBUNGAN KEKERABATAN ("SIAPA DIA?")
+  // HALAMAN 2: CEK HUBUNGAN KELUARGA (SEARCHABLE COMBOBOX)
   // ============================================
+  function pasangCombobox(inputId, hiddenId, listId, anggota) {
+    var inp = document.getElementById(inputId);
+    var hid = document.getElementById(hiddenId);
+    var list = document.getElementById(listId);
+    if (!inp || !hid || !list) return;
+
+    function renderList(q) {
+      var term = String(q || '').toLowerCase().trim();
+      var hits = anggota.filter(function (a) {
+        return !term || (a.Nama_Lengkap + ' ' + a.Nama_Panggilan + ' ' + a.Cabang_Trah).toLowerCase().indexOf(term) !== -1;
+      }).slice(0, 25);
+
+      if (!hits.length) {
+        list.innerHTML = '<div class="combo-item" style="color:#5F685D;cursor:default;">Tidak ada nama yang cocok</div>';
+      } else {
+        list.innerHTML = hits.map(function (a) {
+          return '<div class="combo-item" data-id="' + a.ID_Anggota + '" data-nama="' + escapeHtml(a.Nama_Lengkap) + '">' +
+            '<strong>' + escapeHtml(a.Nama_Lengkap) + '</strong>' +
+            '<span style="color:#5F685D;font-size:13px;"> • ' + escapeHtml(a.Cabang_Trah || 'Utama') + '</span>' +
+          '</div>';
+        }).join('');
+      }
+      list.classList.remove('hidden');
+    }
+
+    inp.onfocus = function () { renderList(inp.value); };
+    inp.oninput = function () { hid.value = ''; renderList(inp.value); };
+    list.onclick = function (e) {
+      var item = e.target.closest('[data-id]');
+      if (!item) return;
+      hid.value = item.getAttribute('data-id');
+      inp.value = item.getAttribute('data-nama');
+      list.classList.add('hidden');
+    };
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('#' + inputId) && !e.target.closest('#' + listId)) {
+        list.classList.add('hidden');
+      }
+    });
+  }
+
   Router.daftar('hubungan', {
     muat: function () { return [['tree.getData', {}]]; },
     render: function (ctx) {
       return Q('tree.getData', {}).then(function (data) {
         if (ctx.basi() || !data) return;
         CACHE_DATA = data;
-        var sorted = (data.anggota || []).slice().sort(function (a, b) {
-          return String(a.Nama_Lengkap).localeCompare(String(b.Nama_Lengkap));
-        });
-        var opts = '<option value="">-- Pilih Nama Anggota --</option>' +
-          sorted.map(function (a) {
-            return '<option value="' + a.ID_Anggota + '">' + escapeHtml(a.Nama_Lengkap) + ' (' + escapeHtml(a.Cabang_Trah || 'Utama') + ')</option>';
-          }).join('');
 
         ctx.el.innerHTML =
+          '<div class="page-header">' +
+            '<div><h2>Cek Hubungan Keluarga</h2>' +
+            '<p>Siapa Dia? — Pilih dua anggota untuk melacak leluhur bersama dan sapaannya (Indonesia &amp; Jawa).</p></div>' +
+          '</div>' +
           '<div class="page-card">' +
-            '<h2 style="margin-top:0;color:#36462E;">Cek Hubungan Kekerabatan ("Siapa Dia?")</h2>' +
-            '<p style="color:#6B7264;">Pilih dua nama anggota keluarga untuk melacak leluhur bersama, jalur pihak ayah/ibu, dan sebutan dalam istilah Indonesia &amp; Jawa.</p>' +
-            '<div class="grid-2">' +
-              '<div class="field-group"><label for="kinA">Dari Sudut Pandang (Orang A)</label><select id="kinA">' + opts + '</select></div>' +
-              '<div class="field-group"><label for="kinB">Siapakah (Orang B)?</label><select id="kinB">' + opts + '</select></div>' +
+            '<div class="kinship-grid">' +
+              '<div class="field-group combo-wrap">' +
+                '<label for="kinAInput">Dari Sudut Pandang (Orang A)</label>' +
+                '<input type="search" id="kinAInput" placeholder="Ketik nama anggota pertama..." autocomplete="off">' +
+                '<input type="hidden" id="kinAId">' +
+                '<div id="kinAList" class="combo-list hidden"></div>' +
+              '</div>' +
+              '<button type="button" id="btnSwapKin" class="btn-swap" title="Tukar posisi Orang A dan Orang B" aria-label="Tukar posisi">' +
+                '<svg class="svg-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/></svg>' +
+              '</button>' +
+              '<div class="field-group combo-wrap">' +
+                '<label for="kinBInput">Siapakah (Orang B)?</label>' +
+                '<input type="search" id="kinBInput" placeholder="Ketik nama anggota kedua..." autocomplete="off">' +
+                '<input type="hidden" id="kinBId">' +
+                '<div id="kinBList" class="combo-list hidden"></div>' +
+              '</div>' +
             '</div>' +
-            '<button type="button" id="btnLacakHubungan" class="btn btn-primary">Lacak Hubungan Sekarang</button>' +
-            '<div id="kinshipResultBox"></div>' +
+            '<div style="display:flex;justify-content:flex-end;">' +
+              '<button type="button" id="btnLacakHubungan" class="btn btn-primary">Lacak Hubungan Sekarang</button>' +
+            '</div>' +
+            '<div id="kinshipResultBox">' +
+              '<div class="empty-state">' +
+                '<div class="empty-flow">' +
+                  '<span class="flow-node">Orang A</span>' +
+                  '<span>—</span>' +
+                  '<span class="flow-node mid">Leluhur Bersama</span>' +
+                  '<span>—</span>' +
+                  '<span class="flow-node">Orang B</span>' +
+                '</div>' +
+                '<p style="margin:0;color:#5F685D;font-size:15px;">Ketik dan pilih dua nama kerabat di atas, lalu tekan <strong>Lacak Hubungan Sekarang</strong> untuk melihat jalur silsilah serta sebutan kekerabatannya.</p>' +
+              '</div>' +
+            '</div>' +
           '</div>';
       });
     },
     afterRender: function () {
+      var sorted = (CACHE_DATA.anggota || []).slice().sort(function (a, b) {
+        return String(a.Nama_Lengkap).localeCompare(String(b.Nama_Lengkap));
+      });
+      pasangCombobox('kinAInput', 'kinAId', 'kinAList', sorted);
+      pasangCombobox('kinBInput', 'kinBId', 'kinBList', sorted);
+
+      document.getElementById('btnSwapKin').onclick = function () {
+        var aIn = document.getElementById('kinAInput');
+        var aId = document.getElementById('kinAId');
+        var bIn = document.getElementById('kinBInput');
+        var bId = document.getElementById('kinBId');
+        var tmpV = aIn.value, tmpId = aId.value;
+        aIn.value = bIn.value; aId.value = bId.value;
+        bIn.value = tmpV; bId.value = tmpId;
+      };
+
       document.getElementById('btnLacakHubungan').onclick = function () {
-        var idA = document.getElementById('kinA').value;
-        var idB = document.getElementById('kinB').value;
+        var idA = document.getElementById('kinAId').value;
+        var idB = document.getElementById('kinBId').value;
         var box = document.getElementById('kinshipResultBox');
         if (!idA || !idB) {
-          toast('Pilih kedua nama anggota terlebih dahulu.', 'warn');
+          toast('Pilih kedua nama anggota dari daftar terlebih dahulu.', 'warn');
           return;
         }
         var res = Kinship.lacakHubungan(idA, idB, CACHE_DATA.anggota || [], CACHE_DATA.pernikahan || []);
         if (!res) return;
         box.innerHTML =
           '<div class="kinship-result">' +
-            '<div style="font-size:14px;font-weight:700;color:#6B7264;">HASIL PELACAKAN (' + escapeHtml(res.sisi) + ')</div>' +
+            '<div style="font-size:13px;font-weight:700;color:#5F685D;letter-spacing:0.04em;">HASIL PELACAKAN (' + escapeHtml(res.sisi.toUpperCase()) + ')</div>' +
             '<div class="kinship-terms">' + escapeHtml(res.istilah) + '</div>' +
             '<p style="margin:6px 0 0;">' + escapeHtml(res.detail) + '</p>' +
             (res.lca ? '<p style="margin:8px 0 0;font-size:14.5px;"><strong>Leluhur Bersama Terdekat:</strong> ' + escapeHtml(res.lca.Nama_Lengkap) + '</p>' : '') +
@@ -278,7 +389,7 @@
   });
 
   // ============================================
-  // HALAMAN 3: DIREKTORI ANGGOTA
+  // HALAMAN 3: DIREKTORI ANGGOTA (LANGSUNG DI LATAR KREM)
   // ============================================
   Router.daftar('direktori', {
     muat: function () { return [['tree.getData', {}]]; },
@@ -286,43 +397,103 @@
       return Q('tree.getData', {}).then(function (data) {
         if (ctx.basi() || !data) return;
         CACHE_DATA = data;
+        var anggota = data.anggota || [];
+        var cabSet = {};
+        anggota.forEach(function (a) { if (a.Cabang_Trah) cabSet[a.Cabang_Trah] = true; });
+        var cabOpts = '<option value="ALL">Semua Cabang</option>' +
+          Object.keys(cabSet).sort().map(function (c) {
+            return '<option value="' + escapeHtml(c) + '">' + escapeHtml(c) + '</option>';
+          }).join('');
+
         ctx.el.innerHTML =
-          '<div class="page-card">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">' +
-              '<div><h2 style="margin:0;color:#36462E;">Direktori Keluarga</h2><p style="margin:0;color:#6B7264;">Total ' + (data.anggota || []).length + ' anggota tercatat</p></div>' +
-              '<input type="search" id="dirFilterInput" placeholder="Filter nama, domisili, cabang..." style="min-height:44px;padding:8px 14px;border-radius:10px;border:1.5px solid #E5DEC9;min-width:240px;font-size:16px;">' +
-            '</div>' +
-            '<div id="dirGridContainer" class="dir-grid"></div>' +
-          '</div>';
+          '<div class="page-header">' +
+            '<div><h2>Direktori Keluarga</h2><p>' + anggota.length + ' anggota keluarga tercatat</p></div>' +
+          '</div>' +
+          '<div class="dir-toolbar">' +
+            '<input type="search" id="dirFilterInput" placeholder="Cari nama, panggilan, atau domisili...">' +
+            '<select id="dirFilterCabang" aria-label="Filter Cabang">' + cabOpts + '</select>' +
+            '<select id="dirFilterStatus" aria-label="Filter Status">' +
+              '<option value="ALL">Semua Status</option>' +
+              '<option value="Hidup">Masih Hidup</option>' +
+              '<option value="Wafat">Wafat</option>' +
+            '</select>' +
+            '<select id="dirSortBy" aria-label="Urutkan">' +
+              '<option value="nama">Urut: Nama A–Z</option>' +
+              '<option value="urutan">Urut: Anak ke-</option>' +
+              '<option value="tahun">Urut: Tahun Lahir</option>' +
+            '</select>' +
+          '</div>' +
+          '<div id="dirGridContainer" class="dir-grid"></div>';
       });
     },
     afterRender: function () {
       var grid = document.getElementById('dirGridContainer');
-      var input = document.getElementById('dirFilterInput');
-      function draw(q) {
-        var term = String(q || '').toLowerCase().trim();
+      var inp = document.getElementById('dirFilterInput');
+      var selCab = document.getElementById('dirFilterCabang');
+      var selSt = document.getElementById('dirFilterStatus');
+      var selSort = document.getElementById('dirSortBy');
+
+      function draw() {
+        var term = String(inp.value || '').toLowerCase().trim();
+        var cab = selCab.value;
+        var st = selSt.value;
+        var sortBy = selSort.value;
+
         var filtered = (CACHE_DATA.anggota || []).filter(function (a) {
+          if (cab !== 'ALL' && a.Cabang_Trah !== cab) return false;
+          if (st !== 'ALL' && (a.Status_Hidup || 'Hidup') !== st) return false;
           if (!term) return true;
-          return (a.Nama_Lengkap + ' ' + a.Nama_Panggilan + ' ' + a.Cabang_Trah + ' ' + a.Domisili).toLowerCase().indexOf(term) !== -1;
+          return (a.Nama_Lengkap + ' ' + a.Nama_Panggilan + ' ' + a.Domisili).toLowerCase().indexOf(term) !== -1;
         });
+
+        filtered.sort(function (a, b) {
+          if (sortBy === 'urutan') return (Number(a.Urutan_Anak) || 99) - (Number(b.Urutan_Anak) || 99);
+          if (sortBy === 'tahun') {
+            var ta = Number(a.Tahun_Lahir_Perkiraan || (a.Tanggal_Lahir ? String(a.Tanggal_Lahir).slice(0, 4) : 9999));
+            var tb = Number(b.Tahun_Lahir_Perkiraan || (b.Tanggal_Lahir ? String(b.Tanggal_Lahir).slice(0, 4) : 9999));
+            return ta - tb;
+          }
+          return String(a.Nama_Lengkap).localeCompare(String(b.Nama_Lengkap));
+        });
+
         if (!filtered.length) {
-          grid.innerHTML = '<p style="color:#6B7264;">Tidak ditemukan anggota yang cocok.</p>';
+          grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;"><p style="margin:0;color:#5F685D;">Tidak ditemukan anggota yang cocok dengan filter tersebut.</p></div>';
           return;
         }
+
         grid.innerHTML = filtered.map(function (a) {
           var badge = a.Status_Hidup === 'Wafat' ? '<span class="badge badge-muted">Wafat</span>' : '<span class="badge badge-ok">Hidup</span>';
-          return '<div class="dir-card" data-open-id="' + a.ID_Anggota + '">' +
-            buatAvatarHtml(a, 'node-photo') +
-            '<div style="min-width:0;flex:1;">' +
-              '<div style="font-weight:700;font-size:16px;">' + escapeHtml(a.Nama_Lengkap) + '</div>' +
-              '<div style="font-size:13.5px;color:#6B7264;">' + escapeHtml(a.Cabang_Trah || 'Utama') + (a.Domisili ? ' • ' + escapeHtml(a.Domisili) : '') + '</div>' +
-              '<div style="margin-top:6px;">' + badge + '</div>' +
-            '</div></div>';
+          var infoTambahan = 'Anak ke-' + (a.Urutan_Anak || 1) + (a.Domisili ? ' • ' + escapeHtml(a.Domisili) : '');
+          return '<div class="dir-card">' +
+            '<div class="dir-card-top" data-open-id="' + a.ID_Anggota + '">' +
+              buatAvatarHtml(a, 'node-photo') +
+              '<div style="min-width:0;flex:1;">' +
+                '<div style="font-family:\'Lora\',Georgia,serif;font-weight:700;font-size:16px;line-height:1.25;">' + escapeHtml(a.Nama_Lengkap) + '</div>' +
+                '<div style="font-size:13.5px;color:#5F685D;margin-top:2px;">' + escapeHtml(a.Cabang_Trah || 'Utama') + '</div>' +
+                '<div style="font-size:13px;color:#5F685D;">' + infoTambahan + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="dir-card-foot">' +
+              badge +
+              '<button type="button" class="btn btn-outline btn-sm" data-focus-id="' + a.ID_Anggota + '">Lihat di Pohon</button>' +
+            '</div>' +
+          '</div>';
         }).join('');
       }
-      draw('');
-      input.oninput = function (e) { draw(e.target.value); };
+
+      draw();
+      inp.oninput = draw;
+      selCab.onchange = draw;
+      selSt.onchange = draw;
+      selSort.onchange = draw;
+
       grid.onclick = function (e) {
+        var focusBtn = e.target.closest('[data-focus-id]');
+        if (focusBtn) {
+          TreeView.rootId = focusBtn.getAttribute('data-focus-id');
+          Router.pergi('pohon');
+          return;
+        }
         var card = e.target.closest('[data-open-id]');
         if (card) bukaDetailAnggota(card.getAttribute('data-open-id'));
       };
@@ -330,7 +501,7 @@
   });
 
   // ============================================
-  // HALAMAN 4: ANTREAN USULAN KOREKSI (ADMIN)
+  // HALAMAN 4: ANTREAN USULAN KOREKSI (TAB STATUS + EMPTY STATE)
   // ============================================
   Router.daftar('koreksi', {
     muat: function () { return [['correction.list', {}], ['tree.getData', {}]]; },
@@ -341,29 +512,60 @@
         var mapA = {};
         ((res[1] && res[1].anggota) || []).forEach(function (a) { mapA[a.ID_Anggota] = a; });
 
+        var countPending = list.filter(function (u) { return u.Status === 'Pending'; }).length;
+        var countSetuju = list.filter(function (u) { return u.Status === 'Disetujui'; }).length;
+        var countTolak = list.filter(function (u) { return u.Status === 'Ditolak'; }).length;
+        var tabAktif = HST.koreksiTab || 'Pending';
+        var filtered = list.filter(function (u) { return u.Status === tabAktif; });
+
+        var bodyHtml = '';
+        if (!filtered.length) {
+          bodyHtml =
+            '<div class="empty-state">' +
+              '<svg class="svg-ico" viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="#5F685D" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:10px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>' +
+              '<h3 style="margin:0 0 6px;font-size:18px;">Tidak ada usulan koreksi pada status ini</h3>' +
+              '<p style="margin:0;color:#5F685D;font-size:14.5px;">Anggota keluarga dapat mengajukan koreksi data langsung dari kartu profil di Pohon Keluarga atau Direktori.</p>' +
+            '</div>';
+        } else {
+          bodyHtml =
+            '<div class="tbl-wrap"><table class="data-table responsive-table"><thead><tr><th>Anggota</th><th>Pengusul</th><th>Isi Koreksi</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
+            filtered.map(function (u) {
+              var target = mapA[u.ID_Anggota];
+              var cls = u.Status === 'Disetujui' ? 'badge-ok' : (u.Status === 'Ditolak' ? 'badge-bad' : 'badge-warn');
+              var labelSt = u.Status === 'Pending' ? 'Menunggu' : u.Status;
+              var aksi = u.Status === 'Pending'
+                ? '<div style="display:flex;gap:6px;"><button class="btn btn-primary btn-sm" data-rev-id="' + u.ID_Usulan + '" data-rev-st="Disetujui">Setujui</button>' +
+                  '<button class="btn btn-outline btn-sm" data-rev-id="' + u.ID_Usulan + '" data-rev-st="Ditolak">Tolak</button></div>'
+                : '<span style="font-size:13px;color:#5F685D;">Oleh ' + escapeHtml(u.Ditinjau_Oleh || '-') + '</span>';
+              return '<tr>' +
+                '<td data-label="Anggota"><strong>' + escapeHtml(target ? target.Nama_Lengkap : u.ID_Anggota) + '</strong></td>' +
+                '<td data-label="Pengusul">' + escapeHtml(u.Pengusul) + '</td>' +
+                '<td data-label="Isi Koreksi">' + escapeHtml(u.Isi_Koreksi) + '</td>' +
+                '<td data-label="Status"><span class="badge ' + cls + '">' + escapeHtml(labelSt) + '</span></td>' +
+                '<td data-label="Aksi">' + aksi + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+        }
+
         ctx.el.innerHTML =
+          '<div class="page-header"><div><h2>Antrean Usulan Koreksi</h2><p>Tinjau masukan perbaikan data dari anggota keluarga</p></div></div>' +
           '<div class="page-card">' +
-            '<h2 style="margin-top:0;color:#36462E;">Antrean Usulan Koreksi Data</h2>' +
-            (!list.length ? '<p style="color:#6B7264;">Belum ada usulan koreksi dari anggota keluarga.</p>' :
-              '<div class="tbl-wrap"><table class="data-table"><thead><tr><th>Anggota</th><th>Pengusul</th><th>Isi Koreksi</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
-              list.map(function (u) {
-                var target = mapA[u.ID_Anggota];
-                var cls = u.Status === 'Disetujui' ? 'badge-ok' : (u.Status === 'Ditolak' ? 'badge-bad' : 'badge-warn');
-                var aksi = u.Status === 'Pending'
-                  ? '<button class="btn btn-primary btn-sm" data-rev-id="' + u.ID_Usulan + '" data-rev-st="Disetujui">Setujui</button> ' +
-                    '<button class="btn btn-outline btn-sm" data-rev-id="' + u.ID_Usulan + '" data-rev-st="Ditolak">Tolak</button>'
-                  : '<span style="font-size:13px;color:#6B7264;">Oleh ' + escapeHtml(u.Ditinjau_Oleh || '-') + '</span>';
-                return '<tr><td><strong>' + escapeHtml(target ? target.Nama_Lengkap : u.ID_Anggota) + '</strong></td>' +
-                  '<td>' + escapeHtml(u.Pengusul) + '</td>' +
-                  '<td>' + escapeHtml(u.Isi_Koreksi) + '</td>' +
-                  '<td><span class="badge ' + cls + '">' + escapeHtml(u.Status) + '</span></td>' +
-                  '<td>' + aksi + '</td></tr>';
-              }).join('') + '</tbody></table></div>') +
+            '<div class="tabs-bar">' +
+              '<button type="button" class="tab-btn' + (tabAktif === 'Pending' ? ' active' : '') + '" data-kor-tab="Pending">Menunggu <span class="tab-count">' + countPending + '</span></button>' +
+              '<button type="button" class="tab-btn' + (tabAktif === 'Disetujui' ? ' active' : '') + '" data-kor-tab="Disetujui">Disetujui <span class="tab-count">' + countSetuju + '</span></button>' +
+              '<button type="button" class="tab-btn' + (tabAktif === 'Ditolak' ? ' active' : '') + '" data-kor-tab="Ditolak">Ditolak <span class="tab-count">' + countTolak + '</span></button>' +
+            '</div>' +
+            bodyHtml +
           '</div>';
       });
     },
     afterRender: function (el) {
       el.onclick = function (e) {
+        var tab = e.target.closest('[data-kor-tab]');
+        if (tab) {
+          HST.koreksiTab = tab.getAttribute('data-kor-tab');
+          Router.renderAktif(true);
+          return;
+        }
         var btn = e.target.closest('[data-rev-id]');
         if (!btn) return;
         var id = btn.getAttribute('data-rev-id');
@@ -383,7 +585,7 @@
   });
 
   // ============================================
-  // HALAMAN 5: KELOLA DATA & ADMIN
+  // HALAMAN 5: KELOLA DATA (TAB ANGGOTA & TAB PERNIKAHAN)
   // ============================================
   Router.daftar('admin', {
     muat: function () { return [['tree.getData', {}]]; },
@@ -393,41 +595,123 @@
         CACHE_DATA = data;
         var me = Sesi.me || {};
         var anggota = data.anggota || [];
+        var pernikahan = data.pernikahan || [];
         var isSA = me.role === 'Super_Admin';
+        var tab = HST.adminTab || 'anggota';
+
+        var mapA = {};
+        anggota.forEach(function (a) { mapA[a.ID_Anggota] = a; });
+
+        var tabelHtml = '';
+        if (tab === 'anggota') {
+          tabelHtml =
+            '<div class="tbl-wrap"><table class="data-table responsive-table" id="adminTableAnggota">' +
+              '<thead><tr><th>ID</th><th>Nama &amp; Panggilan</th><th>Cabang</th><th>Lahir / Urutan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
+              anggota.map(function (a) {
+                var bolehEdit = isSA || (String(a.Cabang_Trah || '').toLowerCase() === String(me.cabang || '').toLowerCase());
+                var thn = a.Tahun_Lahir_Perkiraan || (a.Tanggal_Lahir ? String(a.Tanggal_Lahir).slice(0, 4) : '-');
+                return '<tr data-search="' + escapeHtml((a.Nama_Lengkap + ' ' + a.Nama_Panggilan + ' ' + a.Cabang_Trah).toLowerCase()) + '">' +
+                  '<td data-label="ID"><code>' + escapeHtml(a.ID_Anggota) + '</code></td>' +
+                  '<td data-label="Nama"><strong>' + escapeHtml(a.Nama_Lengkap) + '</strong>' + (a.Nama_Panggilan ? '<div style="font-size:13px;color:#5F685D;">' + escapeHtml(a.Nama_Panggilan) + '</div>' : '') + '</td>' +
+                  '<td data-label="Cabang">' + escapeHtml(a.Cabang_Trah) + '</td>' +
+                  '<td data-label="Info">' + escapeHtml(thn) + ' • Anak ke-' + (a.Urutan_Anak || 1) + '</td>' +
+                  '<td data-label="Status"><span class="badge ' + (a.Status_Hidup === 'Wafat' ? 'badge-muted' : 'badge-ok') + '">' + escapeHtml(a.Status_Hidup || 'Hidup') + '</span></td>' +
+                  '<td data-label="Aksi"><div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+                    '<button class="btn btn-outline btn-sm" data-view-agt="' + a.ID_Anggota + '">Lihat</button>' +
+                    (bolehEdit ? '<button class="btn btn-outline-primary btn-sm" data-edit-agt="' + a.ID_Anggota + '">Edit</button>' : '') +
+                  '</div></td></tr>';
+              }).join('') +
+            '</tbody></table></div>';
+        } else {
+          tabelHtml = !pernikahan.length
+            ? '<div class="empty-state"><p style="margin:0;color:#5F685D;">Belum ada data pernikahan tercatat.</p></div>'
+            : '<div class="tbl-wrap"><table class="data-table responsive-table" id="adminTableNikah">' +
+              '<thead><tr><th>ID</th><th>Suami</th><th>Istri</th><th>Tanggal / Status</th><th>Aksi</th></tr></thead><tbody>' +
+              pernikahan.map(function (n) {
+                var suami = mapA[n.ID_Suami];
+                var istri = mapA[n.ID_Istri];
+                var namaS = suami ? suami.Nama_Lengkap : (n.ID_Suami + ' (Data tidak ada)');
+                var namaI = istri ? istri.Nama_Lengkap : (n.ID_Istri + ' (Data tidak ada)');
+                return '<tr data-search="' + escapeHtml((namaS + ' ' + namaI).toLowerCase()) + '">' +
+                  '<td data-label="ID"><code>' + escapeHtml(n.ID_Nikah) + '</code></td>' +
+                  '<td data-label="Suami"><strong>' + escapeHtml(namaS) + '</strong></td>' +
+                  '<td data-label="Istri"><strong>' + escapeHtml(namaI) + '</strong></td>' +
+                  '<td data-label="Status">' + escapeHtml(n.Tanggal_Nikah || '-') + ' • ' + escapeHtml(n.Status || 'Menikah') + '</td>' +
+                  '<td data-label="Aksi"><button class="btn btn-outline btn-sm" style="color:#C53030;border-color:#FCA5A5;" data-del-nikah="' + n.ID_Nikah + '">Hapus</button></td>' +
+                '</tr>';
+              }).join('') +
+            '</tbody></table></div>';
+        }
 
         ctx.el.innerHTML =
-          '<div class="page-card">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">' +
-              '<div><h2 style="margin:0;color:#36462E;">Kelola Data Silsilah</h2>' +
-              '<p style="margin:0;color:#6B7264;">Peran aktif: <strong>' + escapeHtml(me.role) + '</strong>' + (me.cabang !== 'ALL' ? ' (Cabang: ' + escapeHtml(me.cabang) + ')' : '') + '</p></div>' +
-              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-                '<button type="button" id="btnTambahAnggota" class="btn btn-primary">+ Tambah Anggota</button>' +
-                '<button type="button" id="btnTambahNikah" class="btn btn-accent">+ Tautkan Pernikahan</button>' +
-              '</div>' +
+          '<div class="page-header">' +
+            '<div><h2>Kelola Data Silsilah</h2>' +
+            '<p>Akses: <strong>' + escapeHtml(formatPeran(me.role)) + '</strong>' + (me.cabang !== 'ALL' ? ' (Cabang: ' + escapeHtml(me.cabang) + ')' : '') + '</p></div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+              '<button type="button" id="btnTambahAnggota" class="btn btn-primary">+ Tambah Anggota</button>' +
+              '<button type="button" id="btnTambahNikah" class="btn btn-outline-primary">+ Tautkan Pernikahan</button>' +
             '</div>' +
-            '<div class="tbl-wrap"><table class="data-table"><thead><tr><th>ID</th><th>Nama Lengkap</th><th>Cabang</th><th>Urutan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' +
-            anggota.map(function (a) {
-              var bolehEdit = isSA || (String(a.Cabang_Trah || '').toLowerCase() === String(me.cabang || '').toLowerCase());
-              return '<tr><td><code>' + escapeHtml(a.ID_Anggota) + '</code></td>' +
-                '<td><strong>' + escapeHtml(a.Nama_Lengkap) + '</strong></td>' +
-                '<td>' + escapeHtml(a.Cabang_Trah) + '</td>' +
-                '<td>Anak ke-' + (a.Urutan_Anak || 1) + '</td>' +
-                '<td>' + escapeHtml(a.Status_Hidup) + '</td>' +
-                '<td>' + (bolehEdit ? '<button class="btn btn-outline btn-sm" data-edit-agt="' + a.ID_Anggota + '">Edit</button>' : '<span style="font-size:13px;color:#6B7264;">Cabang lain</span>') + '</td></tr>';
-            }).join('') +
-            '</tbody></table></div>' +
+          '</div>' +
+          '<div class="page-card">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">' +
+              '<div class="tabs-bar" style="border-bottom:none;padding-bottom:0;margin-bottom:0;">' +
+                '<button type="button" class="tab-btn' + (tab === 'anggota' ? ' active' : '') + '" data-adm-tab="anggota">Data Anggota <span class="tab-count">' + anggota.length + '</span></button>' +
+                '<button type="button" class="tab-btn' + (tab === 'pernikahan' ? ' active' : '') + '" data-adm-tab="pernikahan">Data Pernikahan <span class="tab-count">' + pernikahan.length + '</span></button>' +
+              '</div>' +
+              '<input type="search" id="adminTableSearch" placeholder="Cari di tabel ini..." style="min-height:40px;padding:6px 12px;border-radius:8px;border:1px solid #E6E0D3;min-width:220px;font-size:14.5px;">' +
+            '</div>' +
+            tabelHtml +
           '</div>';
       });
     },
     afterRender: function (el) {
       document.getElementById('btnTambahAnggota').onclick = function () { bukaFormAnggota(null); };
       document.getElementById('btnTambahNikah').onclick = function () { bukaFormPernikahan(); };
+
+      var searchTbl = document.getElementById('adminTableSearch');
+      if (searchTbl) {
+        searchTbl.oninput = function () {
+          var q = searchTbl.value.toLowerCase().trim();
+          el.querySelectorAll('tbody tr').forEach(function (tr) {
+            var txt = tr.getAttribute('data-search') || '';
+            tr.style.display = (!q || txt.indexOf(q) !== -1) ? '' : 'none';
+          });
+        };
+      }
+
       el.onclick = function (e) {
-        var btn = e.target.closest('[data-edit-agt]');
-        if (btn) {
-          var id = btn.getAttribute('data-edit-agt');
+        var tabBtn = e.target.closest('[data-adm-tab]');
+        if (tabBtn) {
+          HST.adminTab = tabBtn.getAttribute('data-adm-tab');
+          Router.renderAktif(true);
+          return;
+        }
+        var viewBtn = e.target.closest('[data-view-agt]');
+        if (viewBtn) {
+          bukaDetailAnggota(viewBtn.getAttribute('data-view-agt'));
+          return;
+        }
+        var editBtn = e.target.closest('[data-edit-agt]');
+        if (editBtn) {
+          var id = editBtn.getAttribute('data-edit-agt');
           var agt = (CACHE_DATA.anggota || []).find(function (x) { return x.ID_Anggota === id; });
           if (agt) bukaFormAnggota(agt);
+          return;
+        }
+        var delNikahBtn = e.target.closest('[data-del-nikah]');
+        if (delNikahBtn) {
+          var idN = delNikahBtn.getAttribute('data-del-nikah');
+          if (!win.confirm('Hapus data pernikahan ' + idN + '?')) return;
+          delNikahBtn.disabled = true;
+          T('marriage.delete', { id: idN }, { sesudah: [['tree.getData', {}]] })
+            .then(function (r) {
+              toast(r.message, 'ok');
+              Router.muatUlang();
+            })
+            .catch(function (err) {
+              delNikahBtn.disabled = false;
+              toast(err.message, 'err');
+            });
         }
       };
     }
@@ -456,15 +740,15 @@
       '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">' +
         buatAvatarHtml(a, 'node-photo') +
         '<div>' +
-          '<h3 style="margin:0;">' + escapeHtml(a.Nama_Lengkap) + '</h3>' +
-          '<div style="color:#6B7264;">' + escapeHtml(a.Nama_Panggilan || '') + ' • ' + escapeHtml(a.Cabang_Trah || 'Utama') + ' (' + escapeHtml(a.Status_Garis || 'Garis_Utama') + ')</div>' +
+          '<h3 style="margin:0;font-size:20px;">' + escapeHtml(a.Nama_Lengkap) + '</h3>' +
+          '<div style="color:#5F685D;">' + escapeHtml(a.Nama_Panggilan || '') + ' • ' + escapeHtml(a.Cabang_Trah || 'Utama') + ' (' + escapeHtml(a.Status_Garis === 'Menantu' ? 'Menantu' : 'Garis Utama') + ')</div>' +
           '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">' +
             '<button type="button" id="btnFokusPohon" class="btn btn-accent btn-sm">Fokus Bagan dari Sini</button>' +
             waBtn +
           '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="grid-2" style="background:#FAF6EE;padding:14px;border-radius:12px;margin-bottom:16px;">' +
+      '<div class="grid-2" style="background:#F7F5F0;padding:14px;border-radius:10px;margin-bottom:16px;border:1px solid #E6E0D3;">' +
         '<div><strong>Lahir:</strong> ' + escapeHtml(lahir) + (a.Tempat_Lahir ? ' (' + escapeHtml(a.Tempat_Lahir) + ')' : '') + '</div>' +
         '<div><strong>Urutan &amp; Status:</strong> Anak ke-' + (a.Urutan_Anak || 1) + ' (' + escapeHtml(a.Status_Anak || 'Kandung') + ')</div>' +
         '<div><strong>Ayah:</strong> ' + escapeHtml(ayah ? ayah.Nama_Lengkap : '-') + '</div>' +
@@ -472,8 +756,8 @@
         '<div><strong>Domisili:</strong> ' + escapeHtml(a.Domisili || '-') + '</div>' +
         '<div><strong>Status Hidup:</strong> ' + escapeHtml(a.Status_Hidup || 'Hidup') + (a.Tanggal_Wafat ? ' (' + escapeHtml(a.Tanggal_Wafat) + ')' : '') + '</div>' +
       '</div>' +
-      '<details style="border:1.5px solid #E5DEC9;border-radius:10px;padding:12px;">' +
-        '<summary style="cursor:pointer;font-weight:700;color:#4A5D3F;">Ada salah ketik? Usulkan Koreksi Data</summary>' +
+      '<details style="border:1px solid #E6E0D3;border-radius:10px;padding:12px;">' +
+        '<summary style="cursor:pointer;font-weight:700;color:#2D5A43;">Ada salah ketik? Usulkan Koreksi Data</summary>' +
         '<form id="formKoreksiInline" style="margin-top:12px;">' +
           '<div class="field-group"><label>Nama Anda (Pengusul)</label><input type="text" id="korPengusul" required placeholder="Nama Anda..."></div>' +
           '<div class="field-group"><label>Detail Koreksi yang Diusulkan</label><textarea id="korIsi" rows="2" required placeholder="Contoh: Tahun lahir seharusnya 1960..."></textarea></div>' +
@@ -502,7 +786,7 @@
   }
 
   // ============================================
-  // FORM TAMBAH / EDIT ANGGOTA (+ KOMPRESI FOTO)
+  // FORM TAMBAH / EDIT ANGGOTA & PERNIKAHAN
   // ============================================
   function bukaFormAnggota(agt) {
     var me = Sesi.me || {};
@@ -667,8 +951,8 @@
     Sesi.me = me;
     var isAdmin = me.role === 'Super_Admin' || me.role === 'Admin_Cabang';
 
-    document.getElementById('userRoleLabel').textContent = me.nama + (isAdmin ? ' (' + me.role + ')' : '');
-    document.getElementById('userAvatarInitial').textContent = (me.nama || 'K')[0].toUpperCase();
+    document.getElementById('userRoleLabel').textContent = formatPeran(me.role);
+    document.getElementById('userAvatarInitial').textContent = (formatPeran(me.role) || 'K')[0].toUpperCase();
     document.getElementById('btnModeAdmin').classList.toggle('hidden', isAdmin);
 
     document.querySelectorAll('.admin-only').forEach(function (el) {
@@ -685,7 +969,6 @@
     document.getElementById('gateScreen').classList.add('hidden');
     document.getElementById('appShell').classList.remove('hidden');
     Router.renderAktif(false);
-    // Prefetch idle agar klik menu berikutnya instan
     Data.prefetch([['tree.getData', {}]]);
   }
 
@@ -698,19 +981,16 @@
   document.addEventListener('DOMContentLoaded', function () {
     API.hangatkan('boot');
 
-    // Tutup modal
     document.addEventListener('click', function (e) {
-      var closeId = e.target.getAttribute('data-close-modal');
-      if (closeId) tutupModal(closeId);
+      var closeBtn = e.target.closest('[data-close-modal]');
+      if (closeBtn) tutupModal(closeBtn.getAttribute('data-close-modal'));
     });
 
-    // Toggle password kode keluarga
     document.getElementById('toggleKodeBtn').onclick = function () {
       var inp = document.getElementById('inputKodeKeluarga');
       inp.type = inp.type === 'password' ? 'text' : 'password';
     };
 
-    // Submit Kode Keluarga (1 panggilan: verify + boot + tree.getData)
     document.getElementById('gateForm').onsubmit = function (e) {
       e.preventDefault();
       var kode = document.getElementById('inputKodeKeluarga').value;
@@ -725,9 +1005,7 @@
       }).then(function (res) {
         btn.disabled = false;
         Sesi.simpan(res.data.token, res.data.me);
-        if (res.sesudah && res.sesudah[0] && res.sesudah[0].ok) {
-          terapkanBoot(res.sesudah[0].data);
-        }
+        if (res.sesudah && res.sesudah[0] && res.sesudah[0].ok) terapkanBoot(res.sesudah[0].data);
         if (res.sesudah && res.sesudah[1] && res.sesudah[1].ok) {
           Data.c[Data.kunci('tree.getData', {})] = { d: res.sesudah[1].data, t: Date.now(), h: 1 };
         }
@@ -738,7 +1016,6 @@
       });
     };
 
-    // Login Admin
     document.getElementById('btnBukaLoginAdminGate').onclick = function () { bukaModal('modalAdminLogin'); };
     document.getElementById('btnModeAdmin').onclick = function () { bukaModal('modalAdminLogin'); };
     document.getElementById('formAdminLogin').onsubmit = function (e) {
@@ -758,12 +1035,11 @@
           Data.c[Data.kunci('tree.getData', {})] = { d: res.sesudah[1].data, t: Date.now(), h: 1 };
         }
         tutupModal('modalAdminLogin');
-        toast('Berhasil masuk sebagai ' + res.data.me.role, 'ok');
+        toast('Berhasil masuk sebagai ' + formatPeran(res.data.me.role), 'ok');
         masukKeAplikasi();
       }).catch(function (err) { errEl.textContent = err.message; });
     };
 
-    // Navigasi & Prefetch niat
     win.addEventListener('hashchange', function () { Router.renderAktif(false); });
     ['mouseover', 'touchstart'].forEach(function (ev) {
       document.getElementById('sidebarNav').addEventListener(ev, function (e) {
@@ -775,7 +1051,6 @@
       }, { passive: true });
     });
 
-    // Global search cepat
     var searchInp = document.getElementById('globalSearchInput');
     var searchDrop = document.getElementById('globalSearchDropdown');
     searchInp.oninput = function () {
@@ -786,7 +1061,7 @@
       }).slice(0, 8);
       if (!hits.length) { searchDrop.classList.add('hidden'); return; }
       searchDrop.innerHTML = hits.map(function (a) {
-        return '<div class="search-hit" data-hit-id="' + a.ID_Anggota + '"><strong>' + escapeHtml(a.Nama_Lengkap) + '</strong> <span style="color:#6B7264;font-size:13px;">(' + escapeHtml(a.Cabang_Trah) + ')</span></div>';
+        return '<div class="search-hit" data-hit-id="' + a.ID_Anggota + '"><strong>' + escapeHtml(a.Nama_Lengkap) + '</strong><span style="color:#5F685D;font-size:12.5px;">' + escapeHtml(a.Cabang_Trah) + '</span></div>';
       }).join('');
       searchDrop.classList.remove('hidden');
     };
@@ -799,7 +1074,6 @@
       }
     };
 
-    // Tombol Segarkan, Menu Mobile, Keluar
     document.getElementById('btnSegarkanData').onclick = function () {
       Q('tree.getData', { _fresh: true }, { paksa: true }).then(function () {
         toast('Data terbaru berhasil dimuat.', 'ok');
@@ -808,13 +1082,17 @@
     };
     document.getElementById('btnMenuMobile').onclick = function () {
       document.getElementById('sidebar').classList.toggle('open');
+      document.getElementById('sidebarBackdrop').classList.toggle('hidden');
+    };
+    document.getElementById('sidebarBackdrop').onclick = function () {
+      document.getElementById('sidebar').classList.remove('open');
+      this.classList.add('hidden');
     };
     document.getElementById('btnKeluar').onclick = function () {
       Sesi.hapus();
       win.onSesiBerakhir('Anda telah keluar.');
     };
 
-    // F5 tanpa menunggu: pulihkan sesi & boot tersimpan
     if (Sesi.pulihkan()) {
       var bootLama = Sesi.bootTersimpan();
       if (bootLama) {

@@ -179,6 +179,16 @@
       if (zoomLbl) zoomLbl.textContent = Math.round(this.scale * 100) + '%';
     },
 
+    fitCenter: function (viewportEl, stageEl) {
+      if (!viewportEl || !stageEl) return;
+      this.scale = 1;
+      var vw = viewportEl.clientWidth || 600;
+      var sw = stageEl.scrollWidth || 400;
+      this.x = Math.max(20, Math.round((vw - sw) / 2));
+      this.y = 18;
+      this.applyTransform(stageEl);
+    },
+
     bindPanZoom: function (viewportEl, stageEl) {
       var self = this;
       var dragging = false, startX = 0, startY = 0;
